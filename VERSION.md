@@ -30,6 +30,10 @@ Formato: `MAJOR.MINOR.PATCH.REVISION` (X.X.X.X)
 
 ## Historial
 
+### [0.76.1.0] — 2026-12-03
+- **Tipo:** `fix` (Patch)
+- fix: el enlace del ticket por WhatsApp siempre lleva el dominio (usa el host del request si la URL configurada falta o es invalida) y boton Enviar PDF para compartir el ticket como archivo donde el equipo lo permite
+
 ### [0.76.0.0] — 2026-12-03
 - **Tipo:** `feat` (Minor)
 - feat: boton de WhatsApp junto a Imprimir en tickets de venta, pedido y devolucion (numero del cliente editable, enlace firmado al PDF) y mensaje configurable en Datos de la empresa con columna opcional whatsappTicketMessage

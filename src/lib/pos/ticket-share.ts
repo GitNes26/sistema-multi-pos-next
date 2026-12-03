@@ -15,8 +15,34 @@ function secret(): string {
   return value
 }
 
-function appUrl(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXTAUTH_URL ?? "http://localhost:3000").replace(/\/$/, "")
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(:\d+)?$/i
+
+/** URL absoluta válida (http/https) o null; vacío, «/» o texto sin protocolo no sirven para un enlace. */
+function absoluteOrigin(value: string | null | undefined): string | null {
+  const text = value?.trim()
+  if (!text || !/^https?:\/\//i.test(text)) return null
+  try {
+    return new URL(text).origin
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Dominio público para los enlaces que se mandan al cliente: primero la URL configurada si es absoluta
+ * y no local; si falta o está mal, la del propio request (encabezados del proxy o la URL recibida).
+ */
+export function publicOrigin(req: Request): string {
+  const configured = absoluteOrigin(process.env.NEXT_PUBLIC_APP_URL) ?? absoluteOrigin(process.env.NEXTAUTH_URL)
+  if (configured && !LOCAL_HOST.test(new URL(configured).host)) return configured
+  const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "").split(",")[0].trim()
+  if (host) {
+    const forwardedProto = req.headers.get("x-forwarded-proto")?.split(",")[0].trim()
+    const proto = forwardedProto || (LOCAL_HOST.test(host) ? "http" : "https")
+    const origin = absoluteOrigin(`${proto}://${host}`)
+    if (origin) return origin
+  }
+  return configured ?? new URL(req.url).origin
 }
 
 const sign = (payload: string) => createHmac("sha256", secret()).update(`ticket:${payload}`).digest("base64url").slice(0, 32)
@@ -38,8 +64,8 @@ export function readTicketToken(token: string): { kind: TicketShareKind; id: str
   return { kind: k === "s" ? "sale" : "return", id, organizationId }
 }
 
-export const ticketPublicUrl = (kind: TicketShareKind, id: string, organizationId: string) =>
-  `${appUrl()}/api/public/ticket/${ticketToken(kind, id, organizationId)}`
+export const ticketPublicUrl = (origin: string, kind: TicketShareKind, id: string, organizationId: string) =>
+  `${origin.replace(/\/$/, "")}/api/public/ticket/${ticketToken(kind, id, organizationId)}`
 
 const MXN = (n: number) => n.toLocaleString("es-MX", { style: "currency", currency: "MXN" })
 
@@ -50,10 +76,14 @@ export type TicketShareData = {
   /** Teléfono/WhatsApp registrado en Datos de la empresa (de donde se envía). */
   companyPhone: string | null
   message: string
+  /** Enlace absoluto al PDF del ticket (para compartir el archivo o abrirlo). */
+  pdfUrl: string
+  /** Nombre sugerido del archivo PDF. */
+  fileName: string
 }
 
 /** Arma el mensaje y el teléfono sugerido para enviar el ticket de una venta o devolución. */
-export async function ticketShareData(organizationId: string, kind: TicketShareKind, id: string): Promise<TicketShareData> {
+export async function ticketShareData(organizationId: string, kind: TicketShareKind, id: string, origin: string): Promise<TicketShareData> {
   const [profile, organization] = await Promise.all([
     prisma.companyProfile.findUnique({ where: { organizationId }, select: { tradeName: true, legalName: true, phone: true, whatsappTicketMessage: true } }),
     prisma.organization.findUnique({ where: { id: organizationId }, select: { name: true } }),
@@ -93,17 +123,20 @@ export async function ticketShareData(organizationId: string, kind: TicketShareK
   }
 
   const template = profile?.whatsappTicketMessage?.trim() || DEFAULT_TICKET_WHATSAPP_MESSAGE
+  const pdfUrl = ticketPublicUrl(origin, kind, id, organizationId)
   const message = fillTicketMessage(template, {
     cliente: customer?.fullName?.split(" ")[0] ?? "",
     negocio: business,
     folio,
     total,
-    enlace: ticketPublicUrl(kind, id, organizationId),
+    enlace: pdfUrl,
   })
   return {
     phone: (customer?.phone ?? "").replace(/\D/g, ""),
     customerName: customer?.fullName ?? null,
     companyPhone: profile?.phone ?? null,
     message,
+    pdfUrl,
+    fileName: `ticket-${folio.replace(/[^\w-]+/g, "")}.pdf`,
   }
 }

@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { AlertCircle, ExternalLink, Loader2, Phone } from "lucide-react"
+import { AlertCircle, ExternalLink, FileText, Loader2, Phone } from "lucide-react"
+import { toast } from "sonner"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -13,9 +14,21 @@ import { TICKET_MESSAGE_MAX, whatsappNumber, whatsappSendUrl } from "@/lib/pos/t
 
 // Botón «WhatsApp» junto a «Imprimir» en todos los tickets de cliente (POS, ventas, pedidos y
 // devoluciones). Abre un diálogo con el teléfono del cliente (editable) y el mensaje con el enlace
-// al ticket; «Enviar» abre WhatsApp (app o WhatsApp Web) con todo escrito.
+// al ticket; «Abrir WhatsApp» abre la app o WhatsApp Web con todo escrito. Donde el equipo permite
+// compartir archivos (celulares y algunos navegadores de escritorio), «Enviar PDF» manda el ticket como
+// archivo por la hoja de compartir del sistema (ahí se elige WhatsApp y el contacto).
 
-type ShareData = { phone: string; customerName: string | null; companyPhone: string | null; message: string }
+type ShareData = { phone: string; customerName: string | null; companyPhone: string | null; message: string; pdfUrl: string; fileName: string }
+
+/** ¿El navegador puede compartir archivos PDF (Web Share API nivel 2)? */
+function canShareFiles(): boolean {
+  if (typeof navigator === "undefined" || typeof navigator.canShare !== "function") return false
+  try {
+    return navigator.canShare({ files: [new File([""], "ticket.pdf", { type: "application/pdf" })] })
+  } catch {
+    return false
+  }
+}
 
 export function WhatsAppTicketButton({
   kind,
@@ -49,6 +62,28 @@ function WhatsAppTicketDialog({ kind, id, onClose }: { kind: "sale" | "return"; 
   const [phone, setPhone] = React.useState("")
   const [message, setMessage] = React.useState("")
   const [phoneError, setPhoneError] = React.useState<string>()
+  const [shareFiles, setShareFiles] = React.useState(false)
+  const [sharing, setSharing] = React.useState(false)
+  React.useEffect(() => setShareFiles(canShareFiles()), [])
+
+  const sharePdf = async () => {
+    if (!data) return
+    setSharing(true)
+    try {
+      const res = await fetch(data.pdfUrl, { credentials: "omit" })
+      if (!res.ok) throw new Error("No se pudo descargar el ticket")
+      const file = new File([await res.blob()], data.fileName, { type: "application/pdf" })
+      // El texto sin el enlace (el archivo ya es el ticket); algunas apps solo toman el archivo.
+      const text = message.replace(data.pdfUrl, "").replace(/\n{3,}/g, "\n\n").trim()
+      await navigator.share({ files: [file], text })
+      onClose()
+    } catch (err) {
+      // Cancelar la hoja de compartir no es un error.
+      if (!(err instanceof DOMException && err.name === "AbortError")) toast.error(err instanceof Error ? err.message : "No se pudo compartir el PDF")
+    } finally {
+      setSharing(false)
+    }
+  }
 
   React.useEffect(() => {
     const controller = new AbortController()
@@ -91,6 +126,11 @@ function WhatsAppTicketDialog({ kind, id, onClose }: { kind: "sale" | "return"; 
           <Button variant="outline" onClick={onClose}>
             Cancelar
           </Button>
+          {shareFiles && (
+            <Button variant="outline" onClick={() => void sharePdf()} disabled={!data || sharing}>
+              {sharing ? <Loader2 className="size-4 animate-spin" /> : <FileText className="size-4" />} Enviar PDF
+            </Button>
+          )}
           <Button onClick={send} disabled={!data} className="bg-[#25D366] text-white hover:bg-[#1ebe5b]">
             <WhatsAppIcon className="size-4" /> Abrir WhatsApp
             <ExternalLink className="size-3.5 opacity-80" />
@@ -144,6 +184,7 @@ function WhatsAppTicketDialog({ kind, id, onClose }: { kind: "sale" | "return"; 
             Se envía desde la cuenta de WhatsApp abierta en este equipo
             {data.companyPhone ? <> (la del negocio: <b className="text-foreground">{data.companyPhone}</b>)</> : " (registra el WhatsApp del negocio en Datos de la empresa)"}
             . WhatsApp se abre con el mensaje listo; solo toca «Enviar».
+            {shareFiles && " «Enviar PDF» manda el ticket como archivo: en la lista elige WhatsApp y el contacto."}
           </p>
         </form>
       )}
