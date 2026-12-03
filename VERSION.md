@@ -30,6 +30,10 @@ Formato: `MAJOR.MINOR.PATCH.REVISION` (X.X.X.X)
 
 ## Historial
 
+### [0.76.0.0] — 2026-12-03
+- **Tipo:** `feat` (Minor)
+- feat: boton de WhatsApp junto a Imprimir en tickets de venta, pedido y devolucion (numero del cliente editable, enlace firmado al PDF) y mensaje configurable en Datos de la empresa con columna opcional whatsappTicketMessage
+
 ### [0.75.0.0] — 2026-11-27
 - **Tipo:** `feat` (Minor)
 - feat: control de suscripciones con inicio, frecuencia de pago y calculo del vencimiento (columna opcional billingMonths, sin alterar fechas existentes) y calendario sin tope con mes y anio escribibles

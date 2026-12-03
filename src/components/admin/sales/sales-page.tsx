@@ -29,6 +29,7 @@ import { PAYMENT_METHOD_LABELS } from "@/lib/pos/config"
 import { ReturnDialog } from "./return-dialog"
 import { ReturnsTab } from "./returns-tab"
 import { parseTicketCode } from "@/lib/sales/ticket-code"
+import { WhatsAppTicketButton } from "@/components/shared/whatsapp-ticket-button"
 
 // FASE 9 — Historial de ventas del POS.
 
@@ -560,6 +561,7 @@ function SaleDetailDialog({
               <Undo2 className="size-4" /> Devolución
             </Button>
           )}
+          <WhatsAppTicketButton kind="sale" id={sale.id} className="flex-1" />
           <Button onClick={print} className="flex-1">
             <Printer className="size-4" /> Imprimir
           </Button>

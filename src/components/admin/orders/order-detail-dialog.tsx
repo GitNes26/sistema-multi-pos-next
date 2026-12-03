@@ -41,6 +41,7 @@ import { OrderPaymentDialog } from "./order-payment-dialog";
 import { DriverPanel } from "./driver-panel";
 import { useOrdersLive } from "@/hooks/use-orders-live";
 import { OrderStatusPill } from "@/components/shared/order-status-pill";
+import { WhatsAppTicketButton } from "@/components/shared/whatsapp-ticket-button";
 
 // Detalle del pedido, pensado para guiar: muestra el recorrido con la hora de
 // cada paso, explica qué sigue y ofrece solo la acción que corresponde.
@@ -259,6 +260,7 @@ export function OrderDetailDialog({ orderId, canManage, onChanged, onUpdated }: 
                     <a href={`/api/pos/ticket/${order.saleId}?reprint=1`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
                       <Printer className="size-3.5" /> Imprimir ticket
                     </a>
+                    <WhatsAppTicketButton kind="sale" id={order.saleId} variant="ghost" size="sm" className="h-auto px-1 py-0 text-xs font-semibold" />
                     <Link href={`/admin/sales?q=PED-${order.orderNumber}`} className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
                       <ReceiptText className="size-3.5" /> Ver venta PED-{order.orderNumber}
                     </Link>

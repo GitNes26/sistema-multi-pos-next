@@ -33,6 +33,7 @@ import {
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
 import { usePersistedSplit } from "@/hooks/use-persisted-split";
+import { WhatsAppTicketButton } from "@/components/shared/whatsapp-ticket-button";
 
 interface PosAppProps {
   catalog: PosCatalog;
@@ -542,6 +543,7 @@ export function PosApp({
             <Button variant="outline" onClick={printReceipt} className="flex-1">
               <Printer className="size-4" /> Imprimir
             </Button>
+            {lastSale && <WhatsAppTicketButton kind="sale" id={lastSale.sale.id} className="flex-1" />}
             <Button onClick={() => setLastSale(null)} className="flex-1">
               Nuevo ticket
             </Button>

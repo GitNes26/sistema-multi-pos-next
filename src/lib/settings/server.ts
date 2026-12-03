@@ -1,6 +1,7 @@
 import { isUniqueViolation, prisma } from "@/lib/db";
 import type { $Enums, Prisma, BusinessMode } from "@prisma/client";
 import { PERMISSIONS } from "@/lib/auth/permission-keys";
+import { DEFAULT_TICKET_WHATSAPP_MESSAGE, TICKET_MESSAGE_MAX } from "@/lib/pos/ticket-whatsapp";
 import {
   roleAllowedInOrg,
   roleIdToEnum,
@@ -29,6 +30,7 @@ export interface CompanyProfileInput {
   email?: string | null;
   website?: string | null;
   ticketFooter?: string | null;
+  whatsappTicketMessage?: string | null;
 }
 
 export async function getCompanyProfile(organizationId: string) {
@@ -56,6 +58,7 @@ export async function getCompanyProfile(organizationId: string) {
       email: null,
       website: null,
       ticketFooter: null,
+      whatsappTicketMessage: null,
       createdAt: new Date(0),
       updatedAt: new Date(0),
     }
@@ -67,6 +70,12 @@ export async function upsertCompanyProfile(organizationId: string, input: Compan
     throw new Error("El nombre de la empresa es obligatorio");
   }
   const data = { ...input, tradeName: input.tradeName.trim() };
+  if (input.whatsappTicketMessage !== undefined) {
+    const message = String(input.whatsappTicketMessage ?? "").trim();
+    if (message.length > TICKET_MESSAGE_MAX) throw new Error(`El mensaje de WhatsApp admite hasta ${TICKET_MESSAGE_MAX} caracteres`);
+    // Igual al predeterminado o vacío = null: así sigue las mejoras futuras del mensaje por defecto.
+    data.whatsappTicketMessage = message && message !== DEFAULT_TICKET_WHATSAPP_MESSAGE ? message : null;
+  }
   const upsert = () =>
     prisma.companyProfile.upsert({
       where: { organizationId },

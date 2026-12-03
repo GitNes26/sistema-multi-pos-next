@@ -493,6 +493,8 @@ model CompanyProfile {
   email           String?
   website         String?
   ticketFooter    String?
+  /// Mensaje al enviar el ticket por WhatsApp (null = mensaje predeterminado). Admite {cliente}, {negocio}, {folio}, {total} y {enlace}.
+  whatsappTicketMessage String? @db.Text
   /// Datos para recibir transferencias; se muestran en el cobro del POS cuando están habilitados.
   transferEnabled Boolean  @default(false)
   transferBank    String?

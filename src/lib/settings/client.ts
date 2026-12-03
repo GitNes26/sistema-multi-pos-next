@@ -35,6 +35,7 @@ export interface CompanyProfileView {
   email: string | null;
   website: string | null;
   ticketFooter: string | null;
+  whatsappTicketMessage?: string | null;
 }
 
 export interface MyProfileView {

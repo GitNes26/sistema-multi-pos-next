@@ -12,7 +12,10 @@ import {
   Store,
   AlertCircle,
   FileText,
+  MessageCircle,
+  RotateCcw,
 } from "lucide-react"
+import { DEFAULT_TICKET_WHATSAPP_MESSAGE, TICKET_MESSAGE_FIELDS, TICKET_MESSAGE_MAX } from "@/lib/pos/ticket-whatsapp"
 import { settingsApi, type CompanyProfileView } from "@/lib/settings/client"
 import { uploadFile, UPLOAD_IMAGE_ACCEPT } from "@/lib/uploads"
 import { swalToast } from "@/lib/swal"
@@ -39,6 +42,7 @@ const EMPTY: CompanyProfileView = {
   email: "",
   website: "",
   ticketFooter: "",
+  whatsappTicketMessage: DEFAULT_TICKET_WHATSAPP_MESSAGE,
 }
 
 export function CompanyForm() {
@@ -52,7 +56,7 @@ export function CompanyForm() {
   useEffect(() => {
     settingsApi
       .company()
-      .then((d) => d.profile && setForm(d.profile))
+      .then((d) => d.profile && setForm({ ...d.profile, whatsappTicketMessage: d.profile.whatsappTicketMessage || DEFAULT_TICKET_WHATSAPP_MESSAGE }))
       .catch(() => undefined)
       .finally(() => setLoading(false))
   }, [])
@@ -103,6 +107,7 @@ export function CompanyForm() {
             )
             .notRequired(),
           email: yup.string().email("Ingresa un correo válido").notRequired(),
+          whatsappTicketMessage: yup.string().max(TICKET_MESSAGE_MAX, `Máximo ${TICKET_MESSAGE_MAX} caracteres`).notRequired(),
           website: yup
             .string()
             .url("Ingresa una URL completa, por ejemplo https://ejemplo.com")
@@ -146,8 +151,9 @@ export function CompanyForm() {
         email: form.email || null,
         website: form.website || null,
         ticketFooter: form.ticketFooter || null,
+        whatsappTicketMessage: form.whatsappTicketMessage?.trim() || null,
       })
-      setForm(res.profile)
+      setForm({ ...res.profile, whatsappTicketMessage: res.profile.whatsappTicketMessage || DEFAULT_TICKET_WHATSAPP_MESSAGE })
       swalToast("Datos de empresa guardados")
     } catch (err) {
       setFormError(
@@ -263,8 +269,8 @@ export function CompanyForm() {
       />
       <InputGroupField
         id="company-phone"
-        label="Teléfono"
-        helper="Solo 10 dígitos."
+        label="Teléfono / WhatsApp"
+        helper="10 dígitos. Es el WhatsApp del negocio: desde esa cuenta se envían los tickets a los clientes, así que tenla abierta en la app o en WhatsApp Web del equipo de caja."
         leftAddon={<Phone className="size-4" />}
         inputMode="numeric"
         value={form.phone ?? ""}
@@ -304,6 +310,33 @@ export function CompanyForm() {
           value={form.ticketFooter ?? ""}
           onChange={(e) => set("ticketFooter", e.target.value)}
         />
+      </div>
+      <div className="space-y-1.5 sm:col-span-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <MessageCircle className="size-4 text-muted-foreground" />
+            <Label htmlFor="company-whatsappTicketMessage" className="cursor-pointer">
+              Mensaje al enviar ticket por WhatsApp
+            </Label>
+          </div>
+          {form.whatsappTicketMessage !== DEFAULT_TICKET_WHATSAPP_MESSAGE && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => set("whatsappTicketMessage", DEFAULT_TICKET_WHATSAPP_MESSAGE)}>
+              <RotateCcw className="size-3.5" /> Usar el mensaje sugerido
+            </Button>
+          )}
+        </div>
+        <Textarea
+          id="company-whatsappTicketMessage"
+          rows={7}
+          maxLength={TICKET_MESSAGE_MAX}
+          value={form.whatsappTicketMessage ?? ""}
+          onChange={(e) => set("whatsappTicketMessage", e.target.value)}
+          aria-invalid={Boolean(errors.whatsappTicketMessage) || undefined}
+        />
+        <p className="text-xs text-muted-foreground">
+          Se reemplazan solos: {TICKET_MESSAGE_FIELDS.map((f) => `{${f}}`).join(", ")}. {"{enlace}"} es el ticket en PDF; si lo quitas, se agrega al final. Los *asteriscos* ponen el texto en negritas en WhatsApp.
+        </p>
+        {errors.whatsappTicketMessage && <p role="alert" className="text-xs text-destructive">{errors.whatsappTicketMessage}</p>}
       </div>
 
       <div className="sm:col-span-2">

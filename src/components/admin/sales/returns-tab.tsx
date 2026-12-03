@@ -30,6 +30,7 @@ import { money, qty } from "@/lib/pos/money";
 import { RefundCompletionDialog } from "./refund-completion-dialog";
 import { SlideToPay } from "@/components/shared/slide-to-pay";
 import { ClearFiltersButton } from "@/components/base/clear-filters-button"
+import { WhatsAppTicketButton } from "@/components/shared/whatsapp-ticket-button";
 
 const REFUND_METHOD_LABELS: Record<string, string> = {
   cash: "Efectivo",
@@ -421,6 +422,7 @@ export function ReturnsTab({ canView, canManage }: Props) {
         footer={
           <>
             <Button variant="outline" onClick={() => setCouponResult(null)}>Cerrar</Button>
+            {couponResult && <WhatsAppTicketButton kind="return" id={couponResult.id} />}
             <Button onClick={() => couponResult && window.open(salesApi.returnTicketUrl(couponResult.id), "_blank")}>
               <Printer className="size-4" /> Imprimir ticket
             </Button>
@@ -607,6 +609,7 @@ function ReturnDetailContent({
         >
           <Ticket className="size-4" /> Ticket PDF
         </Button>
+        <WhatsAppTicketButton kind="return" id={detail.id} size="sm" />
         <div className="flex-1" />
         {canManage && detail.status === "pending" && (
           <>
