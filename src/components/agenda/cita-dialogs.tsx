@@ -18,6 +18,7 @@ import {
   UserRound,
   X,
   ClipboardList,
+  ArrowLeftRight,
 } from "lucide-react";
 import { toast } from "sonner";
 import { DialogComponent } from "@/components/ui/dialog";
@@ -416,6 +417,7 @@ export function CitaCreateDialog({
 const METHODS = [
   { value: "cash", label: "Efectivo", icon: Banknote },
   { value: "card", label: "Tarjeta", icon: CreditCard },
+  { value: "transfer", label: "Transferencia", icon: ArrowLeftRight },
 ] as const;
 
 interface DetailDialogProps {
@@ -433,7 +435,7 @@ export function CitaDetailDialog({ cita, canManage, canCheckIn = false, canOverr
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [checkingOut, setCheckingOut] = useState(false);
-  const [method, setMethod] = useState<"cash" | "card">("cash");
+  const [method, setMethod] = useState<"cash" | "card" | "transfer">("cash");
   const [result, setResult] = useState<{ saleNumber: string; total: number } | null>(null);
   const [time, setTime] = useState("");
   const [date, setDate] = useState("");
@@ -767,21 +769,21 @@ export function CitaDetailDialog({ cita, canManage, canCheckIn = false, canOverr
             <p className="text-sm font-semibold">Cobrar servicio</p>
             <p className="text-lg font-bold text-primary">{fmtMoney(cita.service.price)}</p>
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {METHODS.map((m) => (
               <button
                 key={m.value}
                 type="button"
                 onClick={() => setMethod(m.value)}
                 className={cn(
-                  "flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition",
+                  "flex min-w-0 items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-sm font-medium transition",
                   method === m.value
                     ? "border-primary bg-primary/10 text-primary"
                     : "hover:bg-muted"
                 )}
               >
-                <m.icon className="size-4" />
-                {m.label}
+                <m.icon className="size-4 shrink-0" />
+                <span className="truncate">{m.label}</span>
               </button>
             ))}
           </div>

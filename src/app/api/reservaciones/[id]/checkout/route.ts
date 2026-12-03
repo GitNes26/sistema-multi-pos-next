@@ -9,7 +9,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const METHODS: $Enums.PaymentMethod[] = ["cash", "card", "wallet", "other"];
+const METHODS: $Enums.PaymentMethod[] = ["cash", "card", "transfer", "wallet", "other"];
 
 // Cobra la reservación: crea la venta del período, la liga (saleId) y la
 // marca como completada. Permiso: reservations.manage (operador de rentas).

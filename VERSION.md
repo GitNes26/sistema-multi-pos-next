@@ -30,6 +30,10 @@ Formato: `MAJOR.MINOR.PATCH.REVISION` (X.X.X.X)
 
 ## Historial
 
+### [0.78.0.0] — 2026-12-03
+- **Tipo:** `feat` (Minor)
+- feat: metodo de pago Transferencia al cobrar en agenda, reservaciones y ordenes de servicio (botones en una sola fila y APIs de cobro que lo aceptan)
+
 ### [0.77.0.0] — 2026-12-03
 - **Tipo:** `feat` (Minor)
 - feat: metodo de pago Transferencia en pago rapido y personalizado del POS (todas las opciones en una sola fila), al cobrar pedidos y en reembolsos, con migracion que solo agrega el valor al ENUM

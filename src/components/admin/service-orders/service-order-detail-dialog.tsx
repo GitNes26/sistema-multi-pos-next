@@ -2,7 +2,7 @@
 
 import { Expandable } from "@/components/ui/expandable"
 import { useCallback, useEffect, useState } from "react";
-import { Banknote, Car, Check, ClipboardCheck, CreditCard, History, KeyRound, Loader2, MapPin, MessageSquareText, UserRound, X } from "lucide-react";
+import { ArrowLeftRight, Banknote, Car, Check, ClipboardCheck, CreditCard, History, KeyRound, Loader2, MapPin, MessageSquareText, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { DialogComponent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { ChecklistRunDialog, type ChecklistRun, type ChecklistTemplate } from ".
 const METHODS = [
   { value: "cash", label: "Efectivo", icon: Banknote },
   { value: "card", label: "Tarjeta", icon: CreditCard },
+  { value: "transfer", label: "Transferencia", icon: ArrowLeftRight },
 ] as const;
 
 const STATUS_LABEL: Record<ServiceOrder["status"], string> = { open: "En proceso", ready: "Lista para entregar", delivered: "Entregada", cancelled: "Cancelada" };
@@ -35,7 +36,7 @@ export function ServiceOrderDetailDialog({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [method, setMethod] = useState<"cash" | "card">("cash");
+  const [method, setMethod] = useState<"cash" | "card" | "transfer">("cash");
   const [keyTag, setKeyTag] = useState("");
   const [stations, setStations] = useState<{ id: string; name: string }[]>([]);
   const [events, setEvents] = useState<OrderEvent[] | null>(null);
@@ -310,10 +311,10 @@ export function ServiceOrderDetailDialog({
             <p className="text-sm font-semibold">Cobrar y entregar</p>
             <p className="text-lg font-bold text-primary">{money(order.total)}</p>
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {METHODS.map((m) => (
-              <button key={m.value} type="button" onClick={() => setMethod(m.value)} aria-pressed={method === m.value} className={cn("press flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium", method === m.value ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted")}>
-                <m.icon className="size-4" /> {m.label}
+              <button key={m.value} type="button" onClick={() => setMethod(m.value)} aria-pressed={method === m.value} className={cn("press flex min-w-0 items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-sm font-medium", method === m.value ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted")}>
+                <m.icon className="size-4 shrink-0" /> <span className="truncate">{m.label}</span>
               </button>
             ))}
           </div>

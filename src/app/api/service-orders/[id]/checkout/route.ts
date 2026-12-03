@@ -6,7 +6,7 @@ import { ordersErrorResponse, requireOrdersSession } from "../../helpers"
 
 export const dynamic = "force-dynamic"
 
-const METHODS: $Enums.PaymentMethod[] = ["cash", "card", "wallet", "other"]
+const METHODS: $Enums.PaymentMethod[] = ["cash", "card", "transfer", "wallet", "other"]
 
 // Cobra la orden lista: crea la venta, la liga a la orden y la marca como entregada.
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {

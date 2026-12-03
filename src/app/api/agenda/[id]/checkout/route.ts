@@ -9,7 +9,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const METHODS: $Enums.PaymentMethod[] = ["cash", "card", "wallet", "other"];
+const METHODS: $Enums.PaymentMethod[] = ["cash", "card", "transfer", "wallet", "other"];
 
 // Cobra la cita: crea la venta del servicio, la liga (saleId) y la marca
 // como completada. Permiso: appointments.manage (el operador de la agenda).
