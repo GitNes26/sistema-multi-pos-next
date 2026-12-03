@@ -170,7 +170,7 @@ export interface SaleReturn {
   customerId?: string | null;
   refundPayments: {
     id: string;
-    method: "cash" | "card" | "wallet" | "other" | "points" | "credit";
+    method: "cash" | "card" | "wallet" | "other" | "points" | "credit" | "transfer";
     amount: number;
     reference: string | null;
     createdAt: string;
@@ -192,7 +192,7 @@ export interface SaleReturnDetail extends SaleReturn {
   sale: SaleDetail;
   employee: { fullName: string } | null;
   user: { fullName: string } | null;
-  refundAvailability: { method: "cash" | "card" | "wallet" | "other"; amount: number }[];
+  refundAvailability: { method: "cash" | "card" | "wallet" | "transfer" | "other"; amount: number }[];
   openCashSessions: { id: string; label: string }[];
   settlement: ReturnSettlement & { due: number; extra: number; customerAssigned: boolean };
 }
@@ -529,9 +529,9 @@ export const salesApi = {
     request<{ ok: boolean; return: SaleReturn }>(`/api/sales/returns/${returnId}/reject`, { method: "PUT" }),
   completeReturn: (
     returnId: string,
-    refundPayments?: { method: "cash" | "card" | "wallet" | "other"; amount: number; reference?: string }[],
+    refundPayments?: { method: "cash" | "card" | "wallet" | "transfer" | "other"; amount: number; reference?: string }[],
     cashSessionId?: string,
-    extra: { pointsAmount?: number; creditAmount?: number; customerId?: string | null; collectPayments?: { method: "cash" | "card" | "wallet" | "other"; amount: number; reference?: string }[] } = {}
+    extra: { pointsAmount?: number; creditAmount?: number; customerId?: string | null; collectPayments?: { method: "cash" | "card" | "wallet" | "transfer" | "other"; amount: number; reference?: string }[] } = {}
   ) =>
     request<{ ok: boolean; return: SaleReturnDetail }>(`/api/sales/returns/${returnId}/complete`, {
       method: "POST",

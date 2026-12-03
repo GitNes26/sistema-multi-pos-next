@@ -24,6 +24,7 @@ import {
   Loader2,
   RadioTower,
   XCircle,
+  ArrowLeftRight,
 } from "lucide-react"
 import { DialogComponent } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
@@ -54,13 +55,14 @@ interface PaymentDialogProps {
 }
 
 // «Monedero» (wallet) queda desactivado por ahora: se retoma al definir su flujo.
-const METHODS: $Enums.PaymentMethod[] = ["cash", "card", /* "wallet", */ "credit", "other"]
+const METHODS: $Enums.PaymentMethod[] = ["cash", "card", "transfer", /* "wallet", */ "credit", "other"]
 
 const METHOD_ICONS: Partial<Record<$Enums.PaymentMethod, React.ReactNode>> = {
   cash: <Banknote className="size-5" />,
   card: <CreditCard className="size-5" />,
   wallet: <Wallet className="size-5" />,
   credit: <Landmark className="size-5" />,
+  transfer: <ArrowLeftRight className="size-5" />,
   other: <MoreHorizontal className="size-5" />,
 }
 
@@ -76,6 +78,10 @@ const METHOD_COLORS: Record<string, { unselected: string; selected: string }> = 
     selected: "border-info bg-info text-info-foreground shadow-e1",
   },
   wallet: {
+    unselected: "border-violet-500/40 text-violet-700 hover:bg-violet-500/10 dark:text-violet-300",
+    selected: "border-violet-600 bg-violet-600 text-white shadow-e1",
+  },
+  transfer: {
     unselected: "border-violet-500/40 text-violet-700 hover:bg-violet-500/10 dark:text-violet-300",
     selected: "border-violet-600 bg-violet-600 text-white shadow-e1",
   },
@@ -675,29 +681,44 @@ export function PaymentDialog({
               >
                 {/* Botones de pago rápido */}
                 {remaining > 0 && (
-                  <div className="grid grid-cols-2 gap-2">
+                  // Una sola línea: efectivo, tarjeta y transferencia por el importe pendiente.
+                  <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"
                       onClick={() => addRemaining("cash")}
                       className={cn(
-                        "press flex min-h-16 items-center justify-center gap-2 rounded-2xl border px-4 py-3.5 text-base font-semibold",
+                        "press flex min-h-16 min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl border px-2 py-2.5 text-sm font-semibold",
                         METHOD_COLORS.cash.selected
                       )}
                     >
-                      <Banknote className="size-5" />
-                      Efectivo · {money(remaining)}
+                      <span className="flex items-center gap-1.5"><Banknote className="size-5 shrink-0" /> Efectivo</span>
+                      <span className="tabular-nums opacity-90">{money(remaining)}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => pointAvailable ? void startPointPayment() : addRemaining("card")}
                       disabled={pointBusy || Boolean(pointOrder)}
                       className={cn(
-                        "press flex min-h-16 items-center justify-center gap-2 rounded-2xl border px-4 py-3.5 text-base font-semibold",
+                        "press flex min-h-16 min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl border px-2 py-2.5 text-sm font-semibold",
                         METHOD_COLORS.card.selected
                       )}
                     >
-                      {pointBusy ? <Loader2 className="size-5 animate-spin" /> : pointAvailable ? <RadioTower className="size-5" /> : <CreditCard className="size-5" />}
-                      {pointAvailable ? "Cobrar con Point" : "Tarjeta"} · {money(remaining)}
+                      <span className="flex items-center gap-1.5">
+                        {pointBusy ? <Loader2 className="size-5 shrink-0 animate-spin" /> : pointAvailable ? <RadioTower className="size-5 shrink-0" /> : <CreditCard className="size-5 shrink-0" />}
+                        <span className="truncate">{pointAvailable ? "Point" : "Tarjeta"}</span>
+                      </span>
+                      <span className="tabular-nums opacity-90">{money(remaining)}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => addRemaining("transfer")}
+                      className={cn(
+                        "press flex min-h-16 min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl border px-2 py-2.5 text-sm font-semibold",
+                        METHOD_COLORS.transfer.selected
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5"><ArrowLeftRight className="size-5 shrink-0" /> <span className="truncate">Transferencia</span></span>
+                      <span className="tabular-nums opacity-90">{money(remaining)}</span>
                     </button>
                   </div>
                 )}
@@ -716,21 +737,22 @@ export function PaymentDialog({
                 className="space-y-3"
               >
                 {/* Selector de método */}
-                <div className={cn("grid gap-1.5", t.customer ? "grid-cols-4" : "grid-cols-3")}>
+                {/* Todos los métodos en una sola línea (columnas iguales, sin saltar de renglón). */}
+                <div className="grid auto-cols-fr grid-flow-col gap-1.5">
                   {METHODS.filter((m) => m !== "credit" || t.customer).map((m) => (
                     <button
                       key={m}
                       type="button"
                       onClick={() => setMethod(m)}
                       className={cn(
-                        "press flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-semibold",
+                        "press flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-xs font-semibold",
                         method === m
                           ? METHOD_COLORS[m].selected
                           : METHOD_COLORS[m].unselected
                       )}
                     >
                       {METHOD_ICONS[m]}
-                      {PAYMENT_METHOD_LABELS[m]}
+                      <span className="max-w-full truncate">{PAYMENT_METHOD_LABELS[m]}</span>
                     </button>
                   ))}
                 </div>
@@ -1002,7 +1024,7 @@ function TransferInfoCard({ info }: { info: PosTransferInfo }) {
               </div>
             ))}
           {info.note && <p className="pt-1 text-xs text-muted-foreground">{info.note}</p>}
-          <p className="pt-1 text-xs text-muted-foreground">Registra el cobro como «Tarjeta» u «Otro» con la referencia de la transferencia.</p>
+          <p className="pt-1 text-xs text-muted-foreground">Registra el cobro con «Transferencia» cuando el cliente te muestre su comprobante.</p>
         </dl>
       )}
     </div>

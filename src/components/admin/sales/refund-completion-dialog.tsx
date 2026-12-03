@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import * as yup from "yup";
-import { Banknote, CreditCard, Landmark, Loader2, ReceiptText, RotateCcw, WalletCards } from "lucide-react";
+import { ArrowLeftRight, Banknote, CreditCard, Landmark, Loader2, ReceiptText, RotateCcw, WalletCards } from "lucide-react";
 import { DialogComponent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { InputGroupField } from "@/components/base/input-group-field";
@@ -12,13 +12,14 @@ import { salesApi, type ReturnSettlement, type SaleReturnDetail } from "@/lib/ap
 import { money } from "@/lib/pos/money";
 import { ReturnCustomerBlock } from "./return-customer-block";
 
-type RefundMethod = "cash" | "card" | "wallet" | "other";
+type RefundMethod = "cash" | "card" | "wallet" | "transfer" | "other";
 type Allocation = { method: RefundMethod; amount: string; reference: string };
 
 const METHOD_META: Record<RefundMethod, { label: string; icon: React.ReactNode }> = {
   cash: { label: "Efectivo", icon: <Banknote className="size-4" /> },
   card: { label: "Tarjeta", icon: <CreditCard className="size-4" /> },
   wallet: { label: "Wallet", icon: <WalletCards className="size-4" /> },
+  transfer: { label: "Transferencia", icon: <ArrowLeftRight className="size-4" /> },
   other: { label: "Otro medio", icon: <ReceiptText className="size-4" /> },
 };
 
@@ -26,7 +27,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const schema = yup.object({
   payments: yup.array().of(yup.object({
-    method: yup.string().oneOf(["cash", "card", "wallet", "other"]).required(),
+    method: yup.string().oneOf(["cash", "card", "wallet", "transfer", "other"]).required(),
     amount: yup.number().transform((value, original) => original === "" ? undefined : value)
       .typeError("Ingresa un importe válido").moreThan(0, "Debe ser mayor que cero").required("El importe es obligatorio"),
     reference: yup.string().trim().when("method", {

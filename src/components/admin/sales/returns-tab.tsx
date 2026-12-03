@@ -36,6 +36,7 @@ const REFUND_METHOD_LABELS: Record<string, string> = {
   cash: "Efectivo",
   card: "Tarjeta",
   wallet: "Wallet",
+  transfer: "Transferencia",
   other: "Otro medio",
 };
 

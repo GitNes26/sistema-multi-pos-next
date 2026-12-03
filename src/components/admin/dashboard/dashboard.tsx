@@ -50,6 +50,7 @@ const PAYMENT_LABELS: Record<string, string> = {
   wallet: "Monedero",
   points: "Puntos",
   credit: "Crédito",
+  transfer: "Transferencia",
   other: "Otro",
 };
 

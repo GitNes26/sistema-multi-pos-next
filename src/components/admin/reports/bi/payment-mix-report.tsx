@@ -17,7 +17,7 @@ export function PaymentMixReport() {
         const total = rows.reduce((s, r) => s + r.total, 0)
         const count = rows.reduce((s, r) => s + r.count, 0)
         const cash = rows.find((r) => r.methodKey === "cash")
-        const digital = rows.filter((r) => r.methodKey === "card" || r.methodKey === "wallet").reduce((s, r) => s + r.total, 0)
+        const digital = rows.filter((r) => r.methodKey === "card" || r.methodKey === "wallet" || r.methodKey === "transfer").reduce((s, r) => s + r.total, 0)
         return (
           <>
             <KpiGrid>

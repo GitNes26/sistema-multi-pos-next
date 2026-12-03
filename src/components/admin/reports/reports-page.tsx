@@ -44,7 +44,7 @@ const TABS: { value: ReportTab; label: string; icon: typeof ReceiptText }[] = [
 ];
 
 const PAYMENT_LABELS: Record<string, string> = {
-  cash: "Efectivo", card: "Tarjeta", wallet: "Monedero / transferencia", points: "Puntos", credit: "Crédito", other: "Otro",
+  cash: "Efectivo", card: "Tarjeta", wallet: "Monedero / transferencia", points: "Puntos", credit: "Crédito", transfer: "Transferencia", other: "Otro",
 };
 
 interface ExtraFilters { employeeId: string; cashRegisterId: string }

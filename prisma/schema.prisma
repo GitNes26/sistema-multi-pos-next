@@ -39,6 +39,8 @@ enum PaymentMethod {
   other
   points
   credit
+  /// Transferencia bancaria (SPEI): no entra al efectivo de la caja.
+  transfer
 }
 
 enum SaleStatus {

@@ -20,6 +20,7 @@ export const PAYMENT_METHOD_LABELS: Record<$Enums.PaymentMethod, string> = {
   other: "Otro",
   points: "Puntos",
   credit: "Crédito",
+  transfer: "Transferencia",
 };
 
 // 6.20 – Semáforo de pedidos.

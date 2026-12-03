@@ -30,6 +30,10 @@ Formato: `MAJOR.MINOR.PATCH.REVISION` (X.X.X.X)
 
 ## Historial
 
+### [0.77.0.0] — 2026-12-03
+- **Tipo:** `feat` (Minor)
+- feat: metodo de pago Transferencia en pago rapido y personalizado del POS (todas las opciones en una sola fila), al cobrar pedidos y en reembolsos, con migracion que solo agrega el valor al ENUM
+
 ### [0.76.1.0] — 2026-12-03
 - **Tipo:** `fix` (Patch)
 - fix: el enlace del ticket por WhatsApp siempre lleva el dominio (usa el host del request si la URL configurada falta o es invalida) y boton Enviar PDF para compartir el ticket como archivo donde el equipo lo permite

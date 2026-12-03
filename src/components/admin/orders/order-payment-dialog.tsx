@@ -11,6 +11,7 @@ import {
   MoreHorizontal,
   ReceiptText,
   Wallet,
+  ArrowLeftRight,
 } from "lucide-react";
 import { DialogComponent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -34,13 +35,14 @@ interface OrderPaymentDialogProps {
   onPaid: () => void;
 }
 
-const METHODS: $Enums.PaymentMethod[] = ["cash", "card", "wallet", "credit", "other"];
+const METHODS: $Enums.PaymentMethod[] = ["cash", "card", "transfer", "wallet", "credit", "other"];
 
 const METHOD_ICONS: Partial<Record<$Enums.PaymentMethod, React.ReactNode>> = {
   cash: <Banknote className="size-4" />,
   card: <CreditCard className="size-4" />,
   wallet: <Wallet className="size-4" />,
   credit: <Landmark className="size-4" />,
+  transfer: <ArrowLeftRight className="size-4" />,
   other: <MoreHorizontal className="size-4" />,
 };
 
@@ -126,19 +128,20 @@ export function OrderPaymentDialog({ open, onOpenChange, order, onPaid }: OrderP
       </div>
 
       {/* Método */}
-      <div className="grid grid-cols-4 gap-1.5">
+      {/* Todos los métodos en una sola línea. */}
+      <div className="grid auto-cols-fr grid-flow-col gap-1.5">
         {METHODS.map((m) => (
           <button
             key={m}
             type="button"
             onClick={() => setMethod(m)}
             className={cn(
-              "flex flex-col items-center gap-1 rounded-xl border px-2 py-2 text-xs font-medium transition",
+              "flex min-w-0 flex-col items-center gap-1 rounded-xl border px-1 py-2 text-xs font-medium transition",
               method === m ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"
             )}
           >
             {METHOD_ICONS[m]}
-            {PAYMENT_METHOD_LABELS[m]}
+            <span className="max-w-full truncate">{PAYMENT_METHOD_LABELS[m]}</span>
           </button>
         ))}
       </div>

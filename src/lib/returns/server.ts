@@ -502,7 +502,7 @@ export async function completeReturn(
     const extra = exchangeExtra(ret);
     if (extra > 0.009) {
       const collected = input.collectPayments ?? [];
-      const allowedIn = new Set<$Enums.PaymentMethod>(["cash", "card", "wallet", "other"]);
+      const allowedIn = new Set<$Enums.PaymentMethod>(["cash", "card", "wallet", "transfer", "other"]);
       let sum = 0;
       for (const payment of collected) {
         const amount = round2(Number(payment?.amount));
@@ -557,7 +557,7 @@ export async function completeReturn(
       if (toDeliver > 0.009 && (!Array.isArray(requested) || requested.length === 0)) {
         throw new CrudError("Registra cómo se entregó el reembolso", 400, "refundPayments");
       }
-      const allowed = new Set<$Enums.PaymentMethod>(["cash", "card", "wallet", "other"]);
+      const allowed = new Set<$Enums.PaymentMethod>(["cash", "card", "wallet", "transfer", "other"]);
       const allocations = new Map<$Enums.PaymentMethod, { amount: number; reference: string | null }>();
       for (const payment of requested) {
         const amount = round2(Number(payment?.amount));
@@ -846,7 +846,7 @@ export async function getReturnDetail(organizationId: string, returnId: string) 
     ...ret,
     settlement: { ...settlement, due: amountDue(ret), extra: exchangeExtra(ret), customerAssigned: Boolean(ret.customerId ?? ret.sale.customerId) },
     refundAvailability: [...available]
-      .filter(([method, amount]) => ["cash", "card", "wallet", "other"].includes(method) && amount > 0)
+      .filter(([method, amount]) => ["cash", "card", "wallet", "transfer", "other"].includes(method) && amount > 0)
       .map(([method, amount]) => ({ method, amount })),
     openCashSessions: await prisma.cashSession.findMany({
       where: { organizationId, locationId: ret.locationId, status: "open" },
