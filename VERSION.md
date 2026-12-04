@@ -30,6 +30,10 @@ Formato: `MAJOR.MINOR.PATCH.REVISION` (X.X.X.X)
 
 ## Historial
 
+### [0.79.0.0] — 2026-12-04
+- **Tipo:** `feat` (Minor)
+- feat: tocar un producto con toppings o tamanos en el ticket del POS lo reabre para editarlo (constructor precargado o selector de tamano) mientras no se cobre ni se envie a cocina, y en el carrito del portal se edita todo producto armado
+
 ### [0.78.0.0] — 2026-12-03
 - **Tipo:** `feat` (Minor)
 - feat: metodo de pago Transferencia al cobrar en agenda, reservaciones y ordenes de servicio (botones en una sola fila y APIs de cobro que lo aceptan)

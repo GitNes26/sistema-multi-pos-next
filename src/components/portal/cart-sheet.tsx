@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowRight, Minus, Package, Pencil, Plus, ShoppingBag, StickyNote, Trash2 } from "lucide-react"
 import { ProductBuilder, selectedOptionsKey } from "@/components/pos/product-builder"
@@ -43,7 +43,7 @@ function CartLine({ item, onEdit }: { item: PortalCartItem; onEdit?: () => void 
       <div className="min-w-0">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <div role="button" tabIndex={0} aria-expanded={expanded} onClick={() => setExpanded((v) => !v)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setExpanded((v) => !v) } }} className="cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md">
+            <div role="button" tabIndex={0} aria-expanded={onEdit ? undefined : expanded} aria-label={onEdit ? `Editar ${item.name}` : undefined} onClick={() => (onEdit ? onEdit() : setExpanded((v) => !v))} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (onEdit) onEdit(); else setExpanded((v) => !v) } }} className="cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md">
             <h3 className={expanded ? "text-sm font-semibold leading-snug" : "line-clamp-2 text-sm font-semibold leading-snug"}>{item.name}</h3>
             {((item.variantName && item.variantName !== "Default") || item.kind === "bulk") && <p className="mt-0.5 text-xs text-muted-foreground">{item.variantName && item.variantName !== "Default" ? item.variantName : `A granel · ${item.unitAbbrev}`}</p>}
             {item.selectedOptions?.length ? (
@@ -100,7 +100,15 @@ export function CartSheet() {
   const removeItem = usePortalStore((s) => s.removeItem)
   const addStandard = usePortalStore((s) => s.addStandard)
   const [editing, setEditing] = useState<PortalCartItem | null>(null)
+  // Memo: un objeto nuevo en cada render volvería a cargar las elecciones y borraría lo que el cliente cambió.
+  const editingInitial = useMemo(
+    () => (editing ? { variantId: editing.variantId, selectedOptions: editing.selectedOptions, notes: editing.comment, quantity: editing.qty } : null),
+    [editing]
+  )
   const editingProduct = editing ? products.find((p) => p.productId === editing.productId) ?? null : null
+  // Se edita todo lo que se arma en el constructor (personalizado o con tópicos), mientras no se pague.
+  const editable = (item: PortalCartItem) =>
+    item.kind === "custom" || (item.selectedOptions?.length ?? 0) > 0 || (products.find((p) => p.productId === item.productId)?.options.length ?? 0) > 0
   const startEdit = async (item: PortalCartItem) => {
     if (!usePortalStore.getState().products.some((p) => p.productId === item.productId)) {
       try {
@@ -148,7 +156,7 @@ export function CartSheet() {
           <section key={group.guest ?? "todos"} className="space-y-3">
             {group.guest !== null && <h3 className="flex items-center gap-1.5 pt-1 text-sm font-semibold text-primary">Para {group.guest}</h3>}
             {group.items.map((item) => (
-              <CartLine key={item.key} item={item} onEdit={item.kind === "custom" ? () => void startEdit(item) : undefined} />
+              <CartLine key={item.key} item={item} onEdit={editable(item) ? () => void startEdit(item) : undefined} />
             ))}
           </section>
         ))}
@@ -158,7 +166,7 @@ export function CartSheet() {
       <ProductBuilder
         portalProduct={editingProduct}
         open
-        initial={{ variantId: editing.variantId, selectedOptions: editing.selectedOptions, notes: editing.comment, quantity: editing.qty }}
+        initial={editingInitial}
         submitLabel="Actualizar"
         onClose={() => {
           setEditing(null)

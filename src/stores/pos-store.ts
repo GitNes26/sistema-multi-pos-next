@@ -136,19 +136,14 @@ interface PosState extends PosCatalog {
     opts?: { qty?: number; variant?: PosVariant }
   ) => void
   addBulk: (product: PosProduct, opts: BulkEditOptions) => void
-  addConfiguredItem: (
-    product: PosProduct,
-    config: {
-      selectedOptions: {
-        optionId: string
-        optionName: string
-        values: { id: string; value: string; extraPrice: number }[]
-      }[]
-      totalExtraPrice: number
-      notes: string
-      quantity: number
-    }
-  ) => void
+  addConfiguredItem: (product: PosProduct, config: ConfiguredItemInput) => void
+  /**
+   * Reemplaza un renglón configurable (tamaño/tópicos/notas/cantidad) conservando su lugar y su
+   * persona. Solo aplica a lo que aún no se envía a cocina.
+   */
+  replaceConfiguredItem: (key: string, product: PosProduct, config: ConfiguredItemInput) => void
+  /** Cambia el tamaño (variante) de un renglón sin tópicos; si ya existe ese tamaño, se suman. */
+  changeItemVariant: (key: string, product: PosProduct, variant: PosVariant) => void
   setGuestMode: (on: boolean) => void
   addGuest: (name: string) => void
   setActiveGuest: (name: string | null) => void
@@ -183,6 +178,48 @@ interface PosState extends PosCatalog {
   toggleLoyaltyRedeem: (r: LoyaltyRedeem) => void
   warrantyRedeems: WarrantyRedeem[]
   toggleWarrantyRedeem: (r: WarrantyRedeem) => void
+}
+
+export type ConfiguredItemInput = {
+  selectedOptions: {
+    optionId: string
+    optionName: string
+    values: { id: string; value: string; extraPrice: number }[]
+  }[]
+  totalExtraPrice: number
+  notes: string
+  quantity: number
+}
+
+/** Renglón del ticket para un producto armado en el constructor (tamaño + tópicos + notas). */
+function configuredLine(product: PosProduct, config: ConfiguredItemInput, key: string, guest: string | null): PosLineItem {
+  return {
+    key,
+    productId: product.productId,
+    variantId: product.variantId,
+    kind: product.kind,
+    // Los tópicos se muestran en su propia leyenda; el nombre queda limpio.
+    name: product.name,
+    imageUrl: product.imageUrl,
+    categoryId: product.categoryId,
+    unitPrice: product.price + config.totalExtraPrice,
+    unitAbbrev: "pza",
+    qty: config.quantity,
+    taxRate: product.taxRate,
+    unitId: null,
+    trackInventory: product.trackInventory,
+    stock: product.stock,
+    notes: config.notes || undefined,
+    selectedOptions: config.selectedOptions.map((o) => ({
+      optionId: o.optionId,
+      optionName: o.optionName,
+      valueIds: o.values.map((v) => v.id),
+      value: o.values.map((v) => v.value).join(", "),
+      extraPrice: o.values.reduce((sum, v) => sum + v.extraPrice, 0),
+    })),
+    extraPrice: config.totalExtraPrice,
+    guestName: guest ?? undefined,
+  }
 }
 
 /** Identifica la cuenta que se está atendiendo (para pausarla y retomarla). */
@@ -353,37 +390,47 @@ export const usePosStore = create<PosState>()((set, get) => ({
 
   addConfiguredItem: (product, config) => {
     set((s) => {
-      const key = `${product.id}-${Date.now()}`
       const guest = s.guestMode ? cleanGuestName(s.activeGuest) : null
-      // Los tópicos se muestran en su propia leyenda; el nombre queda limpio.
-      const displayName = product.name
-      const line: PosLineItem = {
-        key,
-        productId: product.productId,
-        variantId: product.variantId,
-        kind: product.kind,
-        name: displayName,
-        imageUrl: product.imageUrl,
-        categoryId: product.categoryId,
-        unitPrice: product.price + config.totalExtraPrice,
-        unitAbbrev: "pza",
-        qty: config.quantity,
-        taxRate: product.taxRate,
-        unitId: null,
-        trackInventory: product.trackInventory,
-        stock: product.stock,
-        notes: config.notes || undefined,
-        selectedOptions: config.selectedOptions.map((o) => ({
-          optionId: o.optionId,
-          optionName: o.optionName,
-          valueIds: o.values.map((v) => v.id),
-          value: o.values.map((v) => v.value).join(", "),
-          extraPrice: o.values.reduce((s, v) => s + v.extraPrice, 0),
-        })),
-        extraPrice: config.totalExtraPrice,
-        guestName: guest ?? undefined,
+      return { items: [...s.items, configuredLine(product, config, `${product.id}-${Date.now()}`, guest)] }
+    })
+    playSound("scan")
+  },
+
+  replaceConfiguredItem: (key, product, config) => {
+    set((s) => {
+      const old = s.items.find((i) => i.key === key)
+      if (!old || (old.sentQty ?? 0) > 0) return {}
+      const line = configuredLine(product, config, key, old.guestName ?? null)
+      return { items: s.items.map((i) => (i.key === key ? line : i)) }
+    })
+    playSound("scan")
+  },
+
+  changeItemVariant: (key, product, variant) => {
+    set((s) => {
+      const old = s.items.find((i) => i.key === key)
+      if (!old || (old.sentQty ?? 0) > 0 || old.variantId === variant.id) return {}
+      const guest = old.guestName ?? null
+      const newKey = withGuestKey(variant.id, guest)
+      const twin = s.items.find((i) => i.key === newKey && i.key !== key)
+      if (twin) {
+        // Ya hay un renglón con ese tamaño: se suman las piezas y se quita el anterior.
+        return {
+          items: s.items
+            .filter((i) => i.key !== key)
+            .map((i) => (i.key === newKey ? { ...i, qty: round3(i.qty + old.qty) } : i)),
+        }
       }
-      return { items: [...s.items, line] }
+      const line: PosLineItem = {
+        ...old,
+        key: newKey,
+        variantId: variant.id,
+        name: variant.name === "Default" ? product.name : `${product.name} · ${variant.name}`,
+        imageUrl: variant.imageUrl ?? product.imageUrl,
+        unitPrice: variant.price,
+        stock: variant.stock,
+      }
+      return { items: s.items.map((i) => (i.key === key ? line : i)) }
     })
     playSound("scan")
   },

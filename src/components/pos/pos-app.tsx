@@ -1,7 +1,7 @@
 "use client";
 
 import { posProductBlocked } from "@/lib/pos/availability";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, LockKeyhole, Printer } from "lucide-react";
 import { DialogComponent } from "@/components/ui/dialog";
@@ -24,6 +24,7 @@ import { CustomerModal } from "./customer-modal";
 import { DiscountDialog } from "./discount-dialog";
 import { PaymentDialog } from "./payment-dialog";
 import { ProductBuilder } from "./product-builder";
+import { lineBuilderInitial, lineEditMode } from "@/lib/pos/line-edit";
 import { CashRegisterPanel } from "./cash-register-panel";
 import { CatalogsModal } from "./catalogs-modal";
 import { Receipt } from "./receipt";
@@ -57,7 +58,7 @@ interface PosSplitProps {
   onToggleCollapsed: () => void;
   onSelect: (product: PosProduct) => void;
   onSelectCombo: (combo: PosCombo) => void;
-  onEditBulk: (item: PosLineItem) => void;
+  onEditLine: (item: PosLineItem) => void;
   onOpenCustomer: () => void;
   onOpenDiscount: () => void;
   onCheckout: () => void;
@@ -99,7 +100,7 @@ function PosSplit({
         <ResizablePanel id="ticket" defaultSize="40" minSize="30" maxSize="68" className="min-h-0">
           <div className="scrollbar-none h-full min-h-0 overflow-y-auto overscroll-contain">
             <TicketPanel
-              onEditBulk={handlers.onEditBulk}
+              onEditLine={handlers.onEditLine}
               onOpenCustomer={handlers.onOpenCustomer}
               onOpenDiscount={handlers.onOpenDiscount}
               onCheckout={handlers.onCheckout}
@@ -143,7 +144,7 @@ function PosSplit({
       <ResizablePanel id="ticket" defaultSize="35" minSize="25" className="min-w-0">
         <section className="scrollbar-none h-full overflow-y-auto">
           <TicketPanel
-            onEditBulk={handlers.onEditBulk}
+            onEditLine={handlers.onEditLine}
             onOpenCustomer={handlers.onOpenCustomer}
             onOpenDiscount={handlers.onOpenDiscount}
             onCheckout={handlers.onCheckout}
@@ -184,6 +185,8 @@ export function PosApp({
   const [catalogCollapsed, setCatalogCollapsed] = useState(false);
   const [bulkTarget, setBulkTarget] = useState<BulkTarget | null>(null);
   const [variantTarget, setVariantTarget] = useState<PosProduct | null>(null);
+  // Renglón del ticket que se está editando (constructor o cambio de tamaño).
+  const [editingLine, setEditingLine] = useState<PosLineItem | null>(null);
   const [customerOpen, setCustomerOpen] = useState(false);
   // Con lealtad activa, antes de cobrar se pregunta por el cliente (una vez por ticket si lo omiten).
   const loyaltyOn = usePosStore((s) => s.loyalty.enabled);
@@ -318,6 +321,18 @@ export function PosApp({
     });
   };
 
+  /** Toque en un renglón del ticket: reabre lo que lo armó (peso, constructor o tamaño). */
+  const openLineEdit = (line: PosLineItem) => {
+    const product = products.find((p) => p.productId === line.productId);
+    const mode = lineEditMode(line, product);
+    if (!product || !mode) return;
+    if (mode === "bulk") return openBulkEdit(line);
+    setEditingLine(line);
+    if (mode === "builder") setBuilderTarget(product);
+    else setVariantTarget(product);
+  };
+  const builderInitial = useMemo(() => (editingLine ? lineBuilderInitial(editingLine) : null), [editingLine]);
+
   const openBulkEdit = (line: PosLineItem) => {
     const product = products.find((p) => p.productId === line.productId);
     if (!product || !product.bulk) return;
@@ -424,7 +439,7 @@ export function PosApp({
             onToggleCollapsed={() => setCatalogCollapsed((v) => !v)}
             onSelect={selectProduct}
             onSelectCombo={selectCombo}
-            onEditBulk={openBulkEdit}
+            onEditLine={openLineEdit}
             onOpenCustomer={() => setCustomerOpen(true)}
             onOpenDiscount={() => setDiscountOpen(true)}
             onCheckout={() => startCheckout(() => setPaymentOpen(true))}
@@ -448,10 +463,18 @@ export function PosApp({
 
       <VariantDialog
         product={variantTarget}
-        onClose={() => setVariantTarget(null)}
+        onClose={() => {
+          setVariantTarget(null);
+          setEditingLine(null);
+        }}
         onSelect={(variant) => {
           if (!variantTarget) return;
           setVariantTarget(null);
+          if (editingLine) {
+            usePosStore.getState().changeItemVariant(editingLine.key, variantTarget, variant);
+            setEditingLine(null);
+            return;
+          }
           const hasApplicableOptions = variantTarget.options.some(
             (option) => !option.appliesToVariantId || option.appliesToVariantId === variant.id
           );
@@ -470,14 +493,25 @@ export function PosApp({
       <ProductBuilder
         product={builderTarget}
         open={Boolean(builderTarget)}
-        onClose={() => setBuilderTarget(null)}
+        initial={builderInitial}
+        submitLabel={editingLine ? "Actualizar" : undefined}
+        onClose={() => {
+          setBuilderTarget(null);
+          setEditingLine(null);
+        }}
         onAdd={(config) => {
-          usePosStore.getState().addConfiguredItem(config.product as PosProduct, {
+          const line = {
             selectedOptions: config.selectedOptions,
             totalExtraPrice: config.totalExtraPrice,
             notes: config.notes,
             quantity: config.quantity,
-          });
+          };
+          if (editingLine) {
+            usePosStore.getState().replaceConfiguredItem(editingLine.key, config.product as PosProduct, line);
+            swalToast("Producto actualizado");
+          } else {
+            usePosStore.getState().addConfiguredItem(config.product as PosProduct, line);
+          }
         }}
       />
       <CashRegisterPanel

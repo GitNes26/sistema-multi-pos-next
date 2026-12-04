@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Check, Minus, Package, Plus, Scale, StickyNote, Trash2, UserRound } from "lucide-react";
+import { Check, Minus, Package, Pencil, Plus, Scale, StickyNote, Trash2, UserRound } from "lucide-react";
 import type { PosLineItem } from "@/types/pos";
 import { money } from "@/lib/pos/money";
 import { cn } from "@/lib/utils";
@@ -16,6 +16,8 @@ interface TicketItemRowProps {
   /** Fija la cantidad escrita (50 piezas sin sumar de 1 en 1). */
   onSetQty?: (key: string, qty: number) => void;
   onEdit?: (item: PosLineItem) => void;
+  /** Si viene, tocar el renglón lo reabre para cambiar tamaño, tópicos o notas. */
+  onConfigure?: (item: PosLineItem) => void;
   /** Modo «varias personas»: abre el selector de persona del renglón. */
   onAssignGuest?: (item: PosLineItem) => void;
   itemRef?: (el: HTMLDivElement | null) => void;
@@ -35,6 +37,7 @@ export const TicketItemRow = memo(function TicketItemRow({
   onRemove,
   onSetQty,
   onEdit,
+  onConfigure,
   onAssignGuest,
   itemRef,
   flashNonce,
@@ -45,7 +48,7 @@ export const TicketItemRow = memo(function TicketItemRow({
   const [editing, setEditing] = useState(false);
   // Toque en foto/descripción: muestra u oculta el texto completo.
   const [expanded, setExpanded] = useState(false);
-  const toggle = () => setExpanded((v) => !v);
+  const toggle = () => (onConfigure ? onConfigure(item) : setExpanded((v) => !v));
   const [draft, setDraft] = useState("");
   const isBulk = item.kind === "bulk";
 
@@ -89,8 +92,8 @@ export const TicketItemRow = memo(function TicketItemRow({
         <div
           role="button"
           tabIndex={0}
-          aria-expanded={expanded}
-          aria-label={expanded ? `Contraer ${item.name}` : `Ver detalle completo de ${item.name}`}
+          aria-expanded={onConfigure ? undefined : expanded}
+          aria-label={onConfigure ? `Editar ${item.name}` : expanded ? `Contraer ${item.name}` : `Ver detalle completo de ${item.name}`}
           onClick={toggle}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
@@ -111,6 +114,7 @@ export const TicketItemRow = memo(function TicketItemRow({
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1.5 text-sm font-semibold leading-tight">
             <span className={expanded ? "" : "line-clamp-2"}>{item.name}</span>
+            {onConfigure && <Pencil className="size-3 shrink-0 text-primary" aria-hidden />}
             {sent > 0 && (
               <span className={cn("shrink-0 rounded-full px-1.5 py-0.5 text-xs font-semibold tabular", sent >= item.qty ? "bg-success/10 text-success-ink" : "bg-warning/10 text-warning-ink")}>
                 <Check className="mr-0.5 inline size-3 align-[-1px]" strokeWidth={3} />

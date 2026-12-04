@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { lineEditMode } from "@/lib/pos/line-edit"
 import { GuestModeBar, GuestPicker } from "@/components/shared/guest-picker"
 import { groupByGuest } from "@/lib/guests"
 import { DialogComponent as GuestDialog } from "@/components/ui/dialog"
@@ -40,7 +41,7 @@ import { OpenAccounts } from "./open-accounts"
 import { TableCartBanner } from "./table-cart-banner"
 
 interface TicketPanelProps {
-  onEditBulk: (item: PosLineItem) => void
+  onEditLine: (item: PosLineItem) => void
   onOpenCustomer: () => void
   onOpenDiscount: () => void
   onCheckout: () => void
@@ -48,7 +49,7 @@ interface TicketPanelProps {
 }
 
 export function TicketPanel({
-  onEditBulk,
+  onEditLine,
   onOpenCustomer,
   onOpenDiscount,
   onCheckout,
@@ -84,6 +85,12 @@ export function TicketPanel({
   const takeaway = serviceType === "takeaway"
   const canSend = takeaway || (selectedTable != null && !selectedTable.id.startsWith("manual-"))
 
+  // Tocar un renglón con tamaños o tópicos lo reabre para editarlo (mientras no se cobre ni se envíe a cocina).
+  const products = usePosStore((s) => s.products)
+  const configurable = (item: PosLineItem) => {
+    const mode = lineEditMode(item, products.find((p) => p.productId === item.productId))
+    return mode === "builder" || mode === "variant"
+  }
   // Enviar a cocina: líneas del ticket aún no enviadas (qty > sentQty).
   const unsentLines = items.filter((i) => i.qty > (i.sentQty ?? 0))
   const anySent = items.some((i) => (i.sentQty ?? 0) > 0)
@@ -197,7 +204,7 @@ export function TicketPanel({
     const item = items.find((i) => i.key === key)
     if (!item) return
     if (item.kind === "bulk") {
-      onEditBulk(item)
+      onEditLine(item)
       return
     }
     if (item.trackInventory && item.qty + 1 > Math.floor(item.stock)) return
@@ -357,7 +364,8 @@ export function TicketPanel({
                   onDecrement={(k) => void decrement(k)}
                   onRemove={(k) => void removeLine(k)}
                   onSetQty={(k, q) => void setItemQty(k, q)}
-                  onEdit={onEditBulk}
+                  onEdit={onEditLine}
+                  onConfigure={configurable(item) ? onEditLine : undefined}
                 />
               </motion.div>
               )),
