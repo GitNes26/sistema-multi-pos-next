@@ -2,7 +2,7 @@
 
 import { matchesSearch } from "@/lib/search"
 import { useEffect, useMemo, useRef } from "react"
-import { AnimatePresence, motion } from "framer-motion"
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { STAGGER_COMPACT, STAGGER } from "@/lib/animation-tokens"
 import { Keyboard, Package, Puzzle, ScanBarcode, Search, Star } from "lucide-react"
 import { usePosStore } from "@/stores/pos-store"
@@ -19,6 +19,7 @@ import { categoryBranchIds } from "@/lib/catalog/categories"
 import { looksLikeCustomerQr, parseCustomerQr } from "@/lib/customer-qr"
 import { swalToast } from "@/lib/swal"
 import { haptic } from "@/lib/haptics"
+import { useSwipeTabs } from "@/hooks/use-swipe-tabs"
 
 const COMBOS_CATEGORY_ID = "__combos__"
 const FAVORITES_CATEGORY_ID = "__favorites__"
@@ -146,6 +147,36 @@ export function CatalogPanel({
     setSearch("")
   }
 
+  // «Favoritos» siempre va primero y fijo (solo si ya hay ventas que lo respalden).
+  const withCount = [
+    ...(favorites.length > 0 ? [{ id: FAVORITES_CATEGORY_ID, name: "Favoritos", imageUrl: null, productCount: favorites.length }] : []),
+    { id: "", name: "Todos", imageUrl: null, productCount: products.length },
+    ...categories,
+    ...(products.some((product) => !product.categoryId)
+      ? [{ id: UNCATEGORIZED_CATEGORY_ID, name: "Sin categoría", imageUrl: null, productCount: products.filter((product) => !product.categoryId).length }]
+      : []),
+    ...(combos.length > 0 ? [{ id: COMBOS_CATEGORY_ID, name: "Combos", imageUrl: null, productCount: combos.length }] : []),
+  ]
+
+  // Deslizar entre categorías: dedo, arrastre con clic o dos dedos en el trackpad.
+  const categoryIds = withCount.map((c) => c.id || null)
+  const activeIndex = Math.max(0, categoryIds.indexOf(activeCategory ?? null))
+  const slideDir = useRef(1)
+  const goTo = (delta: number) => {
+    const next = categoryIds[activeIndex + delta]
+    if (next === undefined) return
+    slideDir.current = delta
+    haptic.light()
+    setActiveCategory(next)
+  }
+  const swipeRef = useSwipeTabs(() => goTo(-1), () => goTo(1), !collapsed)
+  const reducedMotion = useReducedMotion()
+  const chipsRef = useRef<HTMLDivElement>(null)
+  // La categoría activa se mantiene a la vista en la barra de categorías.
+  useEffect(() => {
+    chipsRef.current?.querySelector<HTMLElement>("[data-active='true']")?.scrollIntoView({ inline: "center", block: "nearest", behavior: reducedMotion ? "auto" : "smooth" })
+  }, [activeCategory, reducedMotion])
+
   if (collapsed) {
     return (
       <div className="flex h-full flex-col gap-2 p-3">
@@ -160,17 +191,6 @@ export function CatalogPanel({
       </div>
     )
   }
-
-  // «Favoritos» siempre va primero y fijo (solo si ya hay ventas que lo respalden).
-  const withCount = [
-    ...(favorites.length > 0 ? [{ id: FAVORITES_CATEGORY_ID, name: "Favoritos", imageUrl: null, productCount: favorites.length }] : []),
-    { id: "", name: "Todos", imageUrl: null, productCount: products.length },
-    ...categories,
-    ...(products.some((product) => !product.categoryId)
-      ? [{ id: UNCATEGORIZED_CATEGORY_ID, name: "Sin categoría", imageUrl: null, productCount: products.filter((product) => !product.categoryId).length }]
-      : []),
-    ...(combos.length > 0 ? [{ id: COMBOS_CATEGORY_ID, name: "Combos", imageUrl: null, productCount: combos.length }] : []),
-  ]
 
   return (
     <div className="flex h-full flex-col gap-3 p-3">
@@ -223,6 +243,7 @@ export function CatalogPanel({
       )}
 
       <motion.div
+        ref={chipsRef}
         className="scrollbar-none flex shrink-0 items-center gap-1.5 overflow-x-auto pb-1"
         initial="hidden"
         animate="show"
@@ -235,7 +256,11 @@ export function CatalogPanel({
           <motion.button
             key={c.id}
             type="button"
-            onClick={() => setActiveCategory(c.id || null)}
+            data-active={activeCategory === (c.id || null)}
+            onClick={() => {
+              slideDir.current = categoryIds.indexOf(c.id || null) >= activeIndex ? 1 : -1
+              setActiveCategory(c.id || null)
+            }}
             variants={{
               hidden: { opacity: 0, scale: 0.85 },
               show: { opacity: 1, scale: 1 },
@@ -276,7 +301,14 @@ export function CatalogPanel({
         ))}
       </motion.div>
 
-      <div className="scrollbar-none flex-1 overflow-y-auto pb-4">
+      <div ref={swipeRef} className="scrollbar-none flex-1 touch-pan-y select-none overflow-y-auto overscroll-x-contain pb-4">
+       <motion.div
+        key={activeCategory ?? "all"}
+        className="h-full"
+        initial={reducedMotion ? false : { opacity: 0, x: slideDir.current * 36 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.18, ease: "easeOut" }}
+       >
         {activeCategory === COMBOS_CATEGORY_ID ? (
           combos.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted-foreground">
@@ -350,6 +382,7 @@ export function CatalogPanel({
             </AnimatePresence>
           </motion.div>
         )}
+       </motion.div>
       </div>
 
       <PromoProgress />

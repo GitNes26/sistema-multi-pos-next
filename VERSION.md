@@ -30,6 +30,10 @@ Formato: `MAJOR.MINOR.PATCH.REVISION` (X.X.X.X)
 
 ## Historial
 
+### [0.80.0.0] — 2026-12-17
+- **Tipo:** `feat` (Minor)
+- feat: deslizar entre categorias del catalogo en el POS con el dedo, arrastre de clic o gesto de dos dedos en trackpad
+
 ### [0.79.0.0] — 2026-12-04
 - **Tipo:** `feat` (Minor)
 - feat: tocar un producto con toppings o tamanos en el ticket del POS lo reabre para editarlo (constructor precargado o selector de tamano) mientras no se cobre ni se envie a cocina, y en el carrito del portal se edita todo producto armado
