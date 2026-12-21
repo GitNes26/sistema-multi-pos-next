@@ -75,7 +75,7 @@ function ProgressCard({ card, extraMin }: { card: TurnCard; extraMin: number }) 
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-3xl font-bold leading-none tabular-nums">#{card.number}</p>
-          <p className="mt-1 truncate text-sm text-muted-foreground">{card.vehicle}</p>
+          {card.vehicle && <p className="mt-1 truncate text-sm text-muted-foreground">{card.vehicle}</p>}
         </div>
         <span className="shrink-0 rounded-full bg-primary/10 px-3 py-1 text-sm font-semibold text-primary">{card.stageLabel}</span>
       </header>
@@ -125,7 +125,9 @@ export function TurnsScreen({ organizationName }: { organizationName: string }) 
           setAlertCards(fresh);
           if (soundRef.current) {
             chime();
-            speak(fresh.length === 1 ? `Turno ${fresh[0].number}, su vehículo está listo` : `Turnos ${fresh.map((c) => c.number).join(", ")}, sus vehículos están listos`);
+            // Sin vehículo (barbería, estética…) el aviso no lo menciona.
+            const cars = fresh.every((c) => c.vehicle);
+            speak(fresh.length === 1 ? `Turno ${fresh[0].number}, ${cars ? "su vehículo " : ""}está listo` : `Turnos ${fresh.map((c) => c.number).join(", ")}, ${cars ? "sus vehículos " : ""}están listos`);
           }
         }
       }
@@ -214,7 +216,7 @@ export function TurnsScreen({ organizationName }: { organizationName: string }) 
             <BellRing className="size-9 shrink-0" />
             <div className="min-w-0">
               <p className="text-2xl font-bold sm:text-4xl">{alertCards.length === 1 ? `Turno #${alertCards[0].number} listo` : `Turnos ${alertCards.map((c) => `#${c.number}`).join(", ")} listos`}</p>
-              <p className="truncate text-base opacity-90">{alertCards.map((c) => c.vehicle).join(" · ")} — pase por su vehículo</p>
+              {alertCards.every((c) => c.vehicle) && <p className="truncate text-base opacity-90">{alertCards.map((c) => c.vehicle).join(" · ")} — pase por su vehículo</p>}
             </div>
           </div>
         ) : null}
@@ -250,7 +252,7 @@ export function TurnsScreen({ organizationName }: { organizationName: string }) 
                     <div key={c.id} className="flex items-center justify-between gap-3 rounded-2xl bg-primary/10 p-3 ring-1 ring-primary/30">
                       <div className="min-w-0">
                         <p className="text-2xl font-bold tabular-nums">#{c.number}</p>
-                        <p className="truncate text-sm text-muted-foreground">{c.vehicle}</p>
+                        {c.vehicle && <p className="truncate text-sm text-muted-foreground">{c.vehicle}</p>}
                       </div>
                       <span className="shrink-0 text-sm font-medium text-primary">
                         Listo{typeof c.readyForMin === "number" ? ` hace ${fmtMin(c.readyForMin + extraMin)}` : ""}
@@ -258,7 +260,7 @@ export function TurnsScreen({ organizationName }: { organizationName: string }) 
                     </div>
                   ))
                 ) : (
-                  <p className="rounded-2xl bg-card p-4 text-center text-sm text-muted-foreground ring-1 ring-border">Aún no hay vehículos listos.</p>
+                  <p className="rounded-2xl bg-card p-4 text-center text-sm text-muted-foreground ring-1 ring-border">Aún no hay turnos listos.</p>
                 )}
               </section>
 
@@ -272,7 +274,7 @@ export function TurnsScreen({ organizationName }: { organizationName: string }) 
                     <div key={c.id} className="flex items-center justify-between gap-3 rounded-2xl bg-card p-3 ring-1 ring-border">
                       <div className="min-w-0">
                         <p className="text-xl font-bold tabular-nums">#{c.number}</p>
-                        <p className="truncate text-sm text-muted-foreground">{c.vehicle}</p>
+                        {c.vehicle && <p className="truncate text-sm text-muted-foreground">{c.vehicle}</p>}
                       </div>
                       <div className="shrink-0 text-right text-sm">
                         <p className="font-semibold">{c.position === 1 ? "Sigue" : `Lugar ${c.position}`}</p>

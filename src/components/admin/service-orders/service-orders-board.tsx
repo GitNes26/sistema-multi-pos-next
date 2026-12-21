@@ -152,7 +152,7 @@ export function ServiceOrdersBoard({ canManage, canConfigure, canManageAssets }:
               >
                 <MapPin className="size-3.5" />
                 <span className="font-medium">{st.name}</span>
-                <span>{occupant ? `#${occupant.number} · ${occupant.asset?.label ?? "vehículo"}` : "Libre"}</span>
+                <span>{occupant ? [`#${occupant.number}`, occupant.asset?.label].filter(Boolean).join(" · ") : "Libre"}</span>
               </button>
             );
           })}
@@ -199,10 +199,12 @@ export function ServiceOrdersBoard({ canManage, canConfigure, canManageAssets }:
                               <Clock className="size-3" /> {elapsed(o.createdAt, now)}
                             </span>
                           </span>
+                          {o.asset && (
                           <span className="mt-1 flex items-center gap-1.5">
                             <Car className="size-3.5 shrink-0 text-muted-foreground" />
-                            <span className="truncate">{o.asset ? `${o.asset.label}${o.asset.reference ? ` · ${o.asset.reference}` : ""}` : "Sin vehículo"}</span>
+                            <span className="truncate">{[o.asset.label, o.asset.reference].filter(Boolean).join(" · ")}</span>
                           </span>
+                          )}
                           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                             <UserRound className="size-3.5 shrink-0" />
                             <span className="truncate">{o.customer?.fullName ?? "Cliente de mostrador"}</span>
@@ -250,7 +252,7 @@ export function ServiceOrdersBoard({ canManage, canConfigure, canManageAssets }:
                   <li key={o.id}>
                     <button type="button" className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-muted/50" onClick={() => setSelectedId(o.id)}>
                       <span className="truncate">
-                        #{o.number} · {o.asset?.label ?? "Sin vehículo"} · {o.customer?.fullName ?? "Mostrador"}
+                        {[`#${o.number}`, o.asset?.label, o.customer?.fullName ?? "Mostrador"].filter(Boolean).join(" · ")}
                       </span>
                       <span className="tabular-nums">{money(o.total)}</span>
                     </button>

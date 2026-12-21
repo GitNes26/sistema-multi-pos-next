@@ -67,12 +67,15 @@ export function typicalMinutes(samples: number[], minSamples = 3): number | null
   return Math.round(clean.length % 2 ? clean[mid] : (clean[mid - 1] + clean[mid]) / 2)
 }
 
-/** «Tsuru gris · •••123»: descripción del vehículo con la placa enmascarada (solo los últimos 3 caracteres). */
+/**
+ * «Tsuru gris · •••123»: descripción del vehículo con la placa enmascarada (solo los últimos 3 caracteres).
+ * Vacío cuando la orden no tiene vehículo (barbería, estética, taller sin ficha): la pantalla no lo menciona.
+ */
 export function maskedVehicle(label: string | null, reference: string | null): string {
   const base = (label ?? "").trim()
   const ref = (reference ?? "").replace(/\s+/g, "")
   const tail = ref.length > 3 ? `•••${ref.slice(-3)}` : ref ? "•••" : ""
-  return [base || "Vehículo", tail].filter(Boolean).join(" · ")
+  return [base || (tail && "Vehículo"), tail].filter(Boolean).join(" · ")
 }
 
 const minutesBetween = (from: Date, to: Date) => Math.max(0, Math.round((to.getTime() - from.getTime()) / 60_000))

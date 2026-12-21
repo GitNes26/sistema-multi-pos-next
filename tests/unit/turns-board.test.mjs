@@ -12,7 +12,7 @@ const now = new Date("2026-11-09T10:30:00Z")
 
 test("la placa se enmascara y no sale ningún dato personal", () => {
   assert.equal(maskedVehicle("Tsuru gris", "ABC-123"), "Tsuru gris · •••123")
-  assert.equal(maskedVehicle(null, null), "Vehículo")
+  assert.equal(maskedVehicle(null, null), "")
   assert.equal(maskedVehicle("Moto", "A1"), "Moto · •••")
 })
 

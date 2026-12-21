@@ -30,6 +30,10 @@ Formato: `MAJOR.MINOR.PATCH.REVISION` (X.X.X.X)
 
 ## Historial
 
+### [0.81.0.0] — 2026-12-21
+- **Tipo:** `feat` (Minor)
+- feat: flyers por giro (visual y detallado) en /flyers, ordenes sin vehiculo ya no lo mencionan y guiones de video del flujo de autolavado y barberia
+
 ### [0.80.0.0] — 2026-12-17
 - **Tipo:** `feat` (Minor)
 - feat: deslizar entre categorias del catalogo en el POS con el dedo, arrastre de clic o gesto de dos dedos en trackpad

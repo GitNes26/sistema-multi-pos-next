@@ -147,7 +147,7 @@ export function ServiceOrderDetailDialog({
     <DialogComponent
       open={Boolean(order)}
       onOpenChange={onOpenChange}
-      icon={<Car className="size-5 text-primary" />}
+      icon={order?.asset ? <Car className="size-5 text-primary" /> : <ClipboardCheck className="size-5 text-primary" />}
       title={`Orden #${order.number}`}
       description={
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -177,11 +177,13 @@ export function ServiceOrderDetailDialog({
           <p className="font-semibold">{order.customer?.fullName ?? "Cliente de mostrador"}</p>
           {order.customer?.phone && <p className="text-xs text-muted-foreground">{order.customer.phone}</p>}
         </div>
-        <div>
-          <p className="text-xs text-muted-foreground">Vehículo</p>
-          <p className="font-semibold">{order.asset?.label ?? "Sin vehículo"}</p>
-          <p className="text-xs text-muted-foreground">{[order.asset?.reference, order.asset?.size].filter(Boolean).join(" · ")}</p>
-        </div>
+        {order.asset && (
+          <div>
+            <p className="text-xs text-muted-foreground">Vehículo</p>
+            <p className="font-semibold">{order.asset.label}</p>
+            <p className="text-xs text-muted-foreground">{[order.asset.reference, order.asset.size].filter(Boolean).join(" · ")}</p>
+          </div>
+        )}
         <ul className="col-span-2 space-y-0.5 border-t pt-2">
           {order.items.map((i) => (
             <li key={i.id} className="flex justify-between gap-2">
