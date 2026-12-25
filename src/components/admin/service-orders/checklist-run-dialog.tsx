@@ -1,5 +1,6 @@
 "use client";
 
+import { stationFetch } from "@/components/station/station";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Check, ClipboardCheck, Loader2, Minus } from "lucide-react";
 import { toast } from "sonner";
@@ -96,7 +97,7 @@ export function ChecklistRunDialog({
     }
     setSaving(true);
     try {
-      const res = await fetch(endpoint ?? `/api/service-orders/${orderId}/checklists`, {
+      const res = await stationFetch(endpoint ?? `/api/service-orders/${orderId}/checklists`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },

@@ -1,6 +1,9 @@
 import { orderItemCounts } from "@/lib/db/counts";
 import { prisma } from "@/lib/db";
 import { recordOrderSale } from "@/lib/orders/sale";
+import { isFeatureEnabled } from "@/lib/features";
+import { PosError } from "@/lib/pos/errors";
+import { settlePayments, type ServicePaymentEntry } from "@/lib/payments/service-payment";
 import type { $Enums, Prisma } from "@prisma/client";
 import crypto from "crypto";
 import { notifyOrderEvent } from "@/lib/notifications/events";
@@ -560,13 +563,14 @@ export async function confirmDelivery(
 // ── Cobro en tienda ────────────────────────────────────────────────────────────
 
 export interface PayOrderInStoreInput {
-  method: string;
-  reference?: string | null;
+  payments: ServicePaymentEntry[];
+  /** Propina adicional a la que ya traía el pedido. */
+  tip?: number;
 }
 
 /**
  * Registra el cobro en tienda de un pedido pendiente de pago
- * (p. ej. "pagar en efectivo al recoger"). Marca paidAt y el método usado.
+ * (p. ej. "pagar al recoger"), con uno o varios métodos.
  */
 export async function payOrderInStore(
   organizationId: string,
@@ -583,6 +587,21 @@ export async function payOrderInStore(
     throw new Error("El pedido ya está pagado");
   }
 
+  const tip = input.tip ?? 0;
+  if (tip > 0) {
+    const org = await prisma.organization.findUnique({ where: { id: organizationId }, select: { businessMode: true } });
+    if (!org || !isFeatureEnabled("tips", org.businessMode)) throw new PosError("Tu tipo de negocio no maneja propinas", 400);
+  }
+  const due = Math.round((Number(order.total) + tip) * 100) / 100;
+  const settled = settlePayments(input.payments, due);
+  if (!settled.ok) throw new PosError(settled.error, 400);
+
+  const onCredit = settled.payments.filter((p) => p.method === "credit").reduce((s, p) => s + p.amount, 0);
+  // Un pedido hecho a crédito ya cargó la cuenta al crearse: no se le carga dos veces.
+  const creditCharge = order.paymentMethod === "credit" ? 0 : Math.round(onCredit * 100) / 100;
+  // En el pedido queda el método principal; el detalle vive en los pagos de la venta.
+  const main = [...settled.payments].sort((x, y) => Number(x.method === "credit") - Number(y.method === "credit") || y.amount - x.amount)[0];
+
   // El dinero entra a una caja: debe haber una abierta en la sucursal del
   // pedido (de preferencia la de quien cobra) para que cuadre el corte.
   const session =
@@ -592,16 +611,28 @@ export async function payOrderInStore(
     (await prisma.cashSession.findFirst({ where: { organizationId, status: "open", ...(order.locationId ? { locationId: order.locationId } : {}) }, select: { id: true } }))
   if (!session) throw new Error("Abre la caja de la sucursal del pedido para registrar el cobro");
 
-  await prisma.order.update({
-    where: { id: orderId },
+  // Se reclama el cobro primero para que dos cajas no lo registren a la vez.
+  const claimed = await prisma.order.updateMany({
+    where: { id: orderId, organizationId, paidAt: null, saleId: null },
     data: {
       paidAt: new Date(),
-      paymentMethod: input.method as $Enums.PaymentMethod,
-      paymentReference: input.reference ?? null,
+      paymentMethod: main.method,
+      paymentReference: main.reference ?? null,
+      ...(tip > 0 ? { tip: { increment: tip }, total: { increment: tip } } : {}),
     },
   });
+  if (claimed.count !== 1) throw new PosError("El pedido ya está pagado", 409);
   // Cobrado en tienda = venta en esa caja (ticket PED-, inventario y corte).
-  await recordOrderSale(organizationId, orderId, { ...ctx, cashSessionId: session.id });
+  try {
+    await recordOrderSale(organizationId, orderId, { ...ctx, cashSessionId: session.id, payments: settled.payments, changeGiven: settled.changeGiven, creditCharge });
+  } catch (err) {
+    // Sin venta no hay cobro: el pedido vuelve a como estaba.
+    await prisma.order.update({
+      where: { id: orderId },
+      data: { paidAt: null, paymentMethod: order.paymentMethod, paymentReference: order.paymentReference, tip: order.tip, total: order.total },
+    });
+    throw err;
+  }
   void announceOrderChange(organizationId, orderId);
 
   return getOrderDetail(organizationId, orderId);

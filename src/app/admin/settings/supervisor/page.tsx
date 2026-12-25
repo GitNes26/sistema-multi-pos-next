@@ -6,6 +6,8 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { AccessDenied } from "@/components/shared/access-denied";
 import { PageHeader } from "@/components/layout/page-header";
 import { SupervisorForm } from "@/components/admin/settings/supervisor-form";
+import { StationSettings } from "@/components/station/station-settings";
+import { MyPinCard } from "@/components/station/my-pin";
 
 export const metadata: Metadata = { title: "Aprobación de supervisor" };
 
@@ -13,7 +15,9 @@ export const metadata: Metadata = { title: "Aprobación de supervisor" };
 
 export default async function SupervisorSettingsPage() {
   const session = await getServerSession(authOptions);
-  if (!hasPermission(session, "settings.manage")) return <AccessDenied permission="settings.manage" />
+  const canManage = hasPermission(session, "settings.manage")
+  // Un supervisor sin ajustes entra solo a cambiar su PIN.
+  if (!canManage && !hasPermission(session, "supervisor.approve")) return <AccessDenied permission="settings.manage" />
 
   return (
     <div className="w-full">
@@ -22,7 +26,9 @@ export default async function SupervisorSettingsPage() {
         title="Aprobación de supervisor"
         description="Elige qué acciones requieren la clave de un supervisor."
       />
-      <SupervisorForm />
+      {canManage && <SupervisorForm />}
+      <MyPinCard />
+      {canManage && <StationSettings />}
     </div>
   );
 }

@@ -17,6 +17,8 @@ import type {
   PosSalePayload,
 } from "@/types/pos"
 import { round2 } from "./money"
+import { PosError } from "./errors"
+import { chargeSaleToCredit } from "@/lib/credit/charge-sale"
 import { saleArithmeticError } from "./sale-integrity"
 import { bestAutoPromotion, type PricingLine } from "./pricing"
 import { getWeekdaysNumber } from "./pricing-schedule"
@@ -37,14 +39,7 @@ import { rentalCashForSession } from "@/lib/reservations/cash"
 import { allocateDeposit } from "@/lib/deposits/allocate"
 import { computeContainerDeposit, depositCashRefunds, DepositError, recordDepositCharges } from "@/lib/deposits/server"
 
-export class PosError extends Error {
-  status: number
-  constructor(message: string, status = 400) {
-    super(message)
-    this.name = "PosError"
-    this.status = status
-  }
-}
+export { PosError }
 
 const toNum = (v: Prisma.Decimal | number | string | null): number =>
   v == null ? 0 : Number(v)
@@ -1466,37 +1461,11 @@ export async function createSale(
         .reduce((sum, payment) => sum + payment.amount, 0)
     )
     if (creditAmount > 0) {
-      if (!payload.customerId) throw new PosError("Selecciona un cliente para vender a crédito", 400)
-      const policy = await tx.creditPolicy.findUnique({ where: { organizationId } })
-      if (!policy?.creditEnabled) throw new PosError("Las ventas a crédito no están habilitadas", 409)
-      const account = await tx.customerCredit.upsert({
-        where: { customerId: payload.customerId },
-        create: { organizationId, customerId: payload.customerId, creditLimit: policy.defaultLimit, useDefaultLimit: true },
-        update: {},
-      })
-      if (["suspended", "closed"].includes(account.status)) throw new PosError("La cuenta de crédito del cliente está bloqueada", 409)
-      const limit = account.useDefaultLimit ? policy.defaultLimit : account.creditLimit
-      const balanceAfter = round2(Number(account.currentBalance) + creditAmount)
-      if (limit != null && balanceAfter > Number(limit)) throw new PosError(`Límite de crédito excedido. Disponible: $${Math.max(0, Number(limit) - Number(account.currentBalance)).toFixed(2)}`, 409)
-      const reserved = await tx.customerCredit.updateMany({
-        where: { id: account.id, status: { notIn: ["suspended", "closed"] }, ...(limit != null ? { currentBalance: { lte: Number(limit) - creditAmount } } : {}) },
-        data: { currentBalance: { increment: creditAmount }, status: "active" },
-      })
-      if (!reserved.count) throw new PosError("El crédito disponible cambió. Revisa el saldo e intenta de nuevo", 409)
-      const updatedCredit = await tx.customerCredit.findUniqueOrThrow({ where: { id: account.id }, select: { currentBalance: true } })
-      await tx.creditTransaction.create({
-        data: {
-          creditId: account.id,
-          customerId: payload.customerId,
-          organizationId,
-          type: "charge",
-          amount: creditAmount,
-          balanceAfter: updatedCredit.currentBalance,
-          description: `Venta POS #${sale.saleNumber}`,
-          referenceType: "sale",
-          referenceId: sale.id,
-          dueDate: new Date(Date.now() + policy.maxDaysToPay * 86400000),
-        },
+      await chargeSaleToCredit(tx, organizationId, {
+        customerId: payload.customerId,
+        amount: creditAmount,
+        saleId: sale.id,
+        description: `Venta POS #${sale.saleNumber}`,
       })
     }
 

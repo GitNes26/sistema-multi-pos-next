@@ -1,3 +1,5 @@
+import { attachServicePayment } from "@/lib/payments/service-payment-server"
+import type { ServicePaymentEntry } from "@/lib/payments/service-payment"
 import type { $Enums, Prisma } from "@prisma/client";
 import { findOpenCashSession, settleRentalCash } from "@/lib/reservations/cash";
 import { prisma } from "@/lib/db";
@@ -446,8 +448,10 @@ export async function createReservation(organizationId: string, input: Reservati
 export async function checkoutReservation(
   organizationId: string,
   reservationId: string,
-  method: $Enums.PaymentMethod,
-  ctx: { userId: string; employeeId: string | null }
+  /** `null` = solo cotizar: devuelve el total sin cobrar. */
+  entries: ServicePaymentEntry[] | null,
+  ctx: { userId: string; employeeId: string | null },
+  tip = 0
 ) {
   const reservation = await prisma.reservation.findFirst({
     where: { id: reservationId, organizationId },
@@ -481,13 +485,6 @@ export async function checkoutReservation(
   if (reservation.status === "cancelled") {
     throw new ReservationError("No se puede cobrar una reservación cancelada", 409);
   }
-  // Reclamar el checkout antes de crear la venta para evitar cobros dobles
-  // cuando llegan dos solicitudes simultáneas.
-  const claimed = await prisma.reservation.updateMany({
-    where: { id: reservation.id, organizationId, status: { in: ["pending", "confirmed"] } },
-    data: { status: "completed" },
-  });
-  if (claimed.count !== 1) throw new ReservationError("La reservación ya fue cobrada o cambió de estado", 409);
   if (!reservation.items.length) {
     throw new ReservationError("La reservación no tiene artículos", 400);
   }
@@ -527,6 +524,15 @@ export async function checkoutReservation(
     tax = round2(tax + round2(Math.max(0, line.lineTotal) * line.taxRate));
   }
   const total = round2(subtotal - discount + tax);
+  if (!entries) return { total, customerId: reservation.customerId, locationId: reservation.locationId };
+
+  // Reclamar el checkout antes de crear la venta para evitar cobros dobles
+  // cuando llegan dos solicitudes simultáneas.
+  const claimed = await prisma.reservation.updateMany({
+    where: { id: reservation.id, organizationId, status: { in: ["pending", "confirmed"] } },
+    data: { status: "completed" },
+  });
+  if (claimed.count !== 1) throw new ReservationError("La reservación ya fue cobrada o cambió de estado", 409);
 
   const payload: PosSalePayload = {
     items: saleItems,
@@ -539,14 +545,16 @@ export async function checkoutReservation(
     pointsEarned: reservation.customerId ? total : 0,
     pointsRedeemed: 0,
     pointsRedeemedValue: 0,
-    payments: [{ method, amount: total }],
+    payments: [],
     discounts: discount > 0 ? [{ label: `Paquete: ${reservation.packageNote ?? "renta"}`.slice(0, 190), amount: discount }] : [],
     notes: reservation.notes ?? undefined,
   };
 
   const locationId = reservation.locationId ?? (await resolveReservationLocation(organizationId));
   let sale;
+  let paid;
   try {
+    paid = await attachServicePayment(payload, entries, { organizationId, locationId, userId: ctx.userId }, tip);
     sale = await createSale(organizationId, locationId, payload, ctx);
   } catch (err) {
     await prisma.reservation.updateMany({
@@ -561,7 +569,7 @@ export async function checkoutReservation(
     where: { id: reservation.id, organizationId, status: "completed", saleId: null },
     data: { status: "completed", saleId: sale.id },
   });
-  return { saleId: sale.id, saleNumber: sale.saleNumber, locationName: sale.locationName, total };
+  return { saleId: sale.id, saleNumber: sale.saleNumber, locationName: sale.locationName, total, ...paid };
 }
 
 async function resolveReservationLocation(organizationId: string): Promise<string> {

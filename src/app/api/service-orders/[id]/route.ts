@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { cancelServiceOrder, getServiceOrder, getServiceOrderHistory, updateServiceOrder } from "@/lib/service-orders/server"
 import { ordersErrorResponse, requireOrdersSession } from "../helpers"
+import { resolveOperator } from "@/lib/station/server"
 
 export const dynamic = "force-dynamic"
 
@@ -22,9 +23,11 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   if ("response" in guard) return guard.response
   const { id } = await ctx.params
   try {
+    const actor = await resolveOperator(guard.session, guard.organizationId, "service_orders.manage")
+    if ("response" in actor) return actor.response
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>
     if (body.cancel === true) {
-      await cancelServiceOrder(guard.organizationId, id, { reason: body.reason ? String(body.reason) : null, actorUserId: guard.session.user.id })
+      await cancelServiceOrder(guard.organizationId, id, { reason: body.reason ? String(body.reason) : null, actorUserId: actor.operator.userId })
       return NextResponse.json({ ok: true })
     }
     const promised = body.promisedAt === undefined ? undefined : body.promisedAt ? new Date(String(body.promisedAt)) : null
@@ -36,7 +39,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       keyTag: body.keyTag === undefined ? undefined : body.keyTag ? String(body.keyTag) : null,
       indications: body.indications === undefined ? undefined : body.indications ? String(body.indications) : null,
       promisedAt: promised,
-      actorUserId: guard.session.user.id,
+      actorUserId: actor.operator.userId,
     })
     return NextResponse.json({ ok: true, order })
   } catch (err) {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createServiceOrder, listFlows, listServiceOrders } from "@/lib/service-orders/server"
 import { ordersErrorResponse, requireOrdersSession } from "./helpers"
+import { resolveOperator } from "@/lib/station/server"
 
 export const dynamic = "force-dynamic"
 
@@ -22,6 +23,8 @@ export async function POST(req: NextRequest) {
   const guard = await requireOrdersSession("service_orders.manage")
   if ("response" in guard) return guard.response
   try {
+    const actor = await resolveOperator(guard.session, guard.organizationId, "service_orders.manage")
+    if ("response" in actor) return actor.response
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null
     if (!body || !Array.isArray(body.items)) return NextResponse.json({ ok: false, error: "Elige al menos un servicio" }, { status: 400 })
     const promised = body.promisedAt ? new Date(String(body.promisedAt)) : null
@@ -35,7 +38,7 @@ export async function POST(req: NextRequest) {
       indications: body.indications ? String(body.indications) : null,
       promisedAt: promised,
       items: (body.items as { variantId?: unknown; quantity?: unknown }[]).map((i) => ({ variantId: String(i.variantId ?? ""), quantity: Number(i.quantity) || 1 })),
-      actorUserId: guard.session.user.id,
+      actorUserId: actor.operator.userId,
     })
     return NextResponse.json({ ok: true, order }, { status: 201 })
   } catch (err) {

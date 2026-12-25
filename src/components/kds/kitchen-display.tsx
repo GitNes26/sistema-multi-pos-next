@@ -1,5 +1,7 @@
 "use client";
 
+import { stationFetch } from "@/components/station/station";
+import { swalToast } from "@/lib/swal";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { groupByGuest } from "@/lib/guests";
 import { useSession } from "next-auth/react";
@@ -119,6 +121,15 @@ function getOrderUrgency(seconds: number): "critical" | "warning" | "normal" {
 /*  OrderCard                                                          */
 /* ------------------------------------------------------------------ */
 
+/** Cambio en cocina; en una estación compartida pide número y PIN antes de aplicarlo. */
+async function sendKds(body: Record<string, unknown>) {
+  const res = await stationFetch("/api/kds", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(data?.error ?? "No se pudo actualizar");
+  }
+}
+
 function OrderCard({ order, now, onUpdate }: { order: KDSOrder; now: number; onUpdate: () => void }) {
   const [updating, setUpdating] = useState<string | null>(null);
 
@@ -136,10 +147,10 @@ function OrderCard({ order, now, onUpdate }: { order: KDSOrder; now: number; onU
   const handleItemStatus = async (itemId: string, newStatus: string) => {
     setUpdating(itemId);
     try {
-      await fetch("/api/kds", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderItemId: itemId, status: newStatus }) });
+      await sendKds({ orderItemId: itemId, status: newStatus });
       onUpdate();
-    } catch {
-      // silently fail
+    } catch (err) {
+      swalToast(err instanceof Error ? err.message : "No se pudo actualizar", "error");
     } finally {
       setUpdating(null);
     }
@@ -148,10 +159,10 @@ function OrderCard({ order, now, onUpdate }: { order: KDSOrder; now: number; onU
   const handleOrderAction = async (action: string) => {
     setUpdating("order");
     try {
-      await fetch("/api/kds", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId: order.id, action }) });
+      await sendKds({ orderId: order.id, action });
       onUpdate();
-    } catch {
-      // silently fail
+    } catch (err) {
+      swalToast(err instanceof Error ? err.message : "No se pudo actualizar", "error");
     } finally {
       setUpdating(null);
     }

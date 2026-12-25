@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react"
+import { PinInput } from "@/components/base/pin-input"
 import { inferFieldIcon } from "@/lib/field-icons"
 import * as yup from "yup"
 import { icons, AlertCircle } from "lucide-react"
@@ -655,6 +656,19 @@ export function CrudForm({
           )
         }
 
+        // ── PIN corto → casillas ──
+        if (field.key === "pin") {
+          return (
+            <FieldWrapper key={field.key} field={field} error={error}>
+              <label htmlFor={id} className="block text-sm font-medium">
+                {field.label}
+                {field.required && <span className="text-destructive"> *</span>}
+              </label>
+              <PinInput id={id} className="justify-start" value={String(value ?? "")} invalid={Boolean(error)} onChange={(v) => set(field.key, v)} />
+            </FieldWrapper>
+          )
+        }
+
         // ── text/number/money/percent → InputGroupField ──
         return (
           <FieldWrapper key={field.key} field={field} error={error} showError={false}>
@@ -687,6 +701,8 @@ export function CrudForm({
               }
               maxLength={field.maxLength}
               placeholder={field.placeholder}
+              // Evita que el navegador rellene aquí la contraseña guardada de quien captura.
+              autoComplete={field.type === "password" ? "new-password" : undefined}
               value={String(value ?? "")}
               onChange={(e) => set(field.key, e.target.value)}
               className={errorClass}

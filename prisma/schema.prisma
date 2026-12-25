@@ -277,6 +277,8 @@ model Organization {
   pointValue          Decimal      @default(1) @db.Decimal(12, 4)
   loyaltyEnabled      Boolean      @default(true)
   supervisorApproval  Json         @default("{}")
+  /// Estación compartida: en los equipos marcados, cada acción pide número de empleado y PIN.
+  stationModeEnabled  Boolean      @default(false)
   paymentGateway      Json         @default("{}")
   // Aviso de llegada de reservaciones: horas de anticipación con las que una
   // reservación confirmada aparece como "próxima" en el POS/KDS (default 3 h).
@@ -455,6 +457,10 @@ model Membership {
   organizationId String
   role           OrgRole
   roleId         String?
+  /// PIN personal (estación compartida y autorizaciones de supervisor): hash bcrypt, nunca en claro.
+  pinHash        String?
+  pinFailedCount Int       @default(0)
+  pinLockedUntil DateTime?
   createdAt      DateTime @default(now())
 
   user         User         @relation(fields: [userId], references: [id])

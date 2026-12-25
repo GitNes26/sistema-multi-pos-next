@@ -6,6 +6,7 @@ import { assertSubscriptionCapacity } from "@/lib/billing/subscriptions";
 import { hashPassword, setMembership, verifyPassword } from "@/lib/auth/users";
 import { mailConfigured, sendOrganizationWelcomeLink } from "@/lib/auth/mail";
 import { roleAllowedInOrg, roleIdToEnum } from "@/lib/settings/system-roles";
+import { PIN_PATTERN } from "@/lib/station/pin";
 import { CrudError, type CrudModule, type ListParams, type CrudListResult } from "../types";
 
 export interface EmployeeDto {
@@ -26,6 +27,8 @@ export interface EmployeeDto {
   paymentFrequency: string;
   isActive: boolean;
   salesCount: number;
+  /** Tiene PIN para la estación compartida (el PIN nunca sale del servidor). */
+  hasPin: boolean;
 }
 
 /** Roles de acceso asignables a un empleado (se crea su cuenta de usuario). */
@@ -70,7 +73,7 @@ type EmployeeRow = {
   userId: string;
   position: { name: string } | null;
   location: { name: string } | null;
-  user: { email: string | null; memberships: { role: string; roleId: string | null; roleRef: { name: string } | null }[] } | null;
+  user: { email: string | null; memberships: { pinHash?: string | null; role: string; roleId: string | null; roleRef: { name: string } | null }[] } | null;
   _count?: { sales: number };
 };
 
@@ -95,7 +98,30 @@ function serialize(e: EmployeeRow): EmployeeDto {
     paymentFrequency: e.paymentFrequency || "biweekly",
     isActive: e.isActive,
     salesCount: e._count?.sales ?? 0,
+    hasPin: Boolean(membership?.pinHash),
   };
+}
+
+/** Datos del PIN a guardar; vacío = no se cambia. */
+async function pinData(value: unknown): Promise<{ pinHash?: string; pinFailedCount?: number; pinLockedUntil?: null }> {
+  const pin = value == null ? "" : String(value).trim();
+  if (!pin) return {};
+  if (!PIN_PATTERN.test(pin)) throw new CrudError("El PIN son 4 números", 400, "pin");
+  return { pinHash: await hashPassword(pin), pinFailedCount: 0, pinLockedUntil: null };
+}
+
+/** Poner el PIN de un propietario o administrador equivale a poder firmar como él. */
+async function assertMaySetPin(organizationId: string, actorId: string, targetUserId: string) {
+  if (actorId === targetUserId) return;
+  const [actor, actorMembership, target] = await Promise.all([
+    prisma.user.findUnique({ where: { id: actorId }, select: { isSuperadmin: true } }),
+    prisma.membership.findUnique({ where: { userId_organizationId: { userId: actorId, organizationId } }, select: { role: true } }),
+    prisma.membership.findUnique({ where: { userId_organizationId: { userId: targetUserId, organizationId } }, select: { role: true } }),
+  ]);
+  if (actor?.isSuperadmin || actorMembership?.role === "owner") return;
+  if (target?.role === "owner" || (target?.role === "admin" && actorMembership?.role !== "admin")) {
+    throw new CrudError("No puedes asignar el PIN de este empleado", 403, "pin");
+  }
 }
 
 /** Ventas por empleado solo para los ids pedidos (ver lib/db/counts.ts). */
@@ -150,7 +176,7 @@ export const employeesModule: CrudModule<EmployeeDto> = {
         include: {
           position: { select: { name: true } },
           location: { select: { name: true } },
-          user: { select: { email: true, memberships: { where: { organizationId }, select: { role: true, roleId: true, roleRef: { select: { name: true } } } } } },
+          user: { select: { email: true, memberships: { where: { organizationId }, select: { pinHash: true, role: true, roleId: true, roleRef: { select: { name: true } } } } } },
         },
         orderBy: [{ isActive: "desc" }, { fullName: "asc" }],
         skip: (page - 1) * pageSize,
@@ -171,7 +197,7 @@ export const employeesModule: CrudModule<EmployeeDto> = {
       include: {
         position: { select: { name: true } },
         location: { select: { name: true } },
-        user: { select: { email: true, memberships: { where: { organizationId }, select: { role: true, roleId: true, roleRef: { select: { name: true } } } } } },
+        user: { select: { email: true, memberships: { where: { organizationId }, select: { pinHash: true, role: true, roleId: true, roleRef: { select: { name: true } } } } } },
       },
     });
     if (!e) throw new CrudError("Empleado no encontrado", 404);
@@ -204,6 +230,7 @@ export const employeesModule: CrudModule<EmployeeDto> = {
 
     const email = emailRaw || `emp-${employeeCode.toLowerCase()}@empresa.local`;
     const passwordHash = await hashPassword(randomBytes(32).toString("hex"));
+    const pin = await pinData(data.pin);
     const assignment = await resolveEmployeeRole(organizationId, ctx.userId, data);
     const positionId = data.positionId ? String(data.positionId) : null;
     if (positionId) {
@@ -227,6 +254,7 @@ export const employeesModule: CrudModule<EmployeeDto> = {
     try {
       await setMembership(user.id, organizationId, assignment.role);
       if (assignment.roleId) await prisma.membership.update({ where: { userId_organizationId: { userId: user.id, organizationId } }, data: { roleId: assignment.roleId } });
+      if (pin.pinHash) await prisma.membership.update({ where: { userId_organizationId: { userId: user.id, organizationId } }, data: pin });
       const employee = await prisma.employee.create({
         data: {
           organizationId,
@@ -245,7 +273,7 @@ export const employeesModule: CrudModule<EmployeeDto> = {
         include: {
           position: { select: { name: true } },
           location: { select: { name: true } },
-          user: { select: { email: true, memberships: { where: { organizationId }, select: { role: true, roleId: true, roleRef: { select: { name: true } } } } } },
+          user: { select: { email: true, memberships: { where: { organizationId }, select: { pinHash: true, role: true, roleId: true, roleRef: { select: { name: true } } } } } },
         },
       });
       if (emailRaw && mailConfigured()) await sendOrganizationWelcomeLink(emailRaw, organizationId, { fullName, accountType: "empleado", locationName: employee.location?.name });
@@ -312,6 +340,9 @@ export const employeesModule: CrudModule<EmployeeDto> = {
 
     const isActive = data.isActive !== undefined ? data.isActive !== false : existing.isActive;
 
+    const pin = await pinData(data.pin);
+    if (pin.pinHash) await assertMaySetPin(organizationId, ctx.userId, existing.userId);
+
     await prisma.user.update({
       where: { id: existing.userId },
       data: {
@@ -357,6 +388,8 @@ export const employeesModule: CrudModule<EmployeeDto> = {
       await prisma.membership.update({ where: { userId_organizationId: { userId: existing.userId, organizationId } }, data: { roleId: assignment.roleId } });
     }
 
+    if (pin.pinHash) await prisma.membership.update({ where: { userId_organizationId: { userId: existing.userId, organizationId } }, data: pin });
+
     const employee = await prisma.employee.update({
       where: { id },
       data: {
@@ -378,7 +411,7 @@ export const employeesModule: CrudModule<EmployeeDto> = {
       include: {
         position: { select: { name: true } },
         location: { select: { name: true } },
-        user: { select: { email: true, memberships: { where: { organizationId }, select: { role: true, roleId: true, roleRef: { select: { name: true } } } } } },
+        user: { select: { email: true, memberships: { where: { organizationId }, select: { pinHash: true, role: true, roleId: true, roleRef: { select: { name: true } } } } } },
       },
     });
     return serialize((await withSalesCount([employee]))[0] as EmployeeRow);

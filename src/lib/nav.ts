@@ -331,7 +331,7 @@ export const NAV_SECTIONS: NavSection[] = [
         href: "/admin/settings/supervisor",
         label: "Supervisor",
         icon: ShieldCheck,
-        permission: "settings.manage",
+        permission: "supervisor.approve",
       },
       {
         href: "/admin/settings/payments",

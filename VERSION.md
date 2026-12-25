@@ -30,6 +30,10 @@ Formato: `MAJOR.MINOR.PATCH.REVISION` (X.X.X.X)
 
 ## Historial
 
+### [0.82.0.0] — 2026-12-25
+- **Tipo:** `feat` (Minor)
+- feat: cobro unico en POS, pedidos y servicios (pagos combinados y divididos), estacion compartida con numero de empleado y PIN, PIN de supervisor validado en servidor y anuncios en turnos
+
 ### [0.81.0.0] — 2026-12-21
 - **Tipo:** `feat` (Minor)
 - feat: flyers por giro (visual y detallado) en /flyers, ordenes sin vehiculo ya no lo mencionan y guiones de video del flujo de autolavado y barberia

@@ -1,5 +1,6 @@
 "use client";
 
+import { StationBar, stationFetch } from "@/components/station/station";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowRight, CheckCircle2, ClipboardCheck, ClipboardList, Clock, KeyRound, Loader2, MapPin, Plus, Settings2, Car, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -88,7 +89,7 @@ export function ServiceOrdersBoard({ canManage, canConfigure, canManageAssets }:
   const move = async (order: ServiceOrder, stageId: string) => {
     setMovingId(order.id);
     try {
-      const res = await fetch(`/api/service-orders/${order.id}`, { method: "PATCH", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stageId }) });
+      const res = await stationFetch(`/api/service-orders/${order.id}`, { method: "PATCH", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stageId }) });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error ?? "No se pudo mover la orden");
       await load();
@@ -110,6 +111,7 @@ export function ServiceOrdersBoard({ canManage, canConfigure, canManageAssets }:
 
   return (
     <div className="space-y-4">
+      <StationBar />
       <div className="flex flex-wrap items-center gap-2">
         {flows.length > 1 && (
           <SegmentedFilter

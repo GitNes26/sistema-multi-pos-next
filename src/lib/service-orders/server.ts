@@ -1,3 +1,5 @@
+import { attachServicePayment } from "@/lib/payments/service-payment-server"
+import type { ServicePaymentEntry } from "@/lib/payments/service-payment"
 import type { $Enums, Prisma } from "@prisma/client"
 import { formatCutIndications } from "@/lib/styles/cut"
 import { prisma } from "@/lib/db"
@@ -505,8 +507,10 @@ export async function cancelServiceOrder(organizationId: string, id: string, opt
 export async function checkoutServiceOrder(
   organizationId: string,
   id: string,
-  method: $Enums.PaymentMethod,
-  ctx: { userId: string; employeeId: string | null }
+  /** `null` = solo cotizar: devuelve el total sin cobrar. */
+  entries: ServicePaymentEntry[] | null,
+  ctx: { userId: string; employeeId: string | null },
+  tip = 0
 ) {
   const order = await prisma.serviceOrder.findFirst({
     where: { id, organizationId },
@@ -527,10 +531,6 @@ export async function checkoutServiceOrder(
   const pendingDelivery = await missingRequiredChecklist(organizationId, "service_order", id, "delivery")
   if (pendingDelivery) throw new ServiceOrderError(`Antes de cobrar completa la ${pendingDelivery.toLowerCase()}`, 409)
 
-  // Reclamar el cobro antes de crear la venta para que dos solicitudes no generen ventas duplicadas.
-  const claimed = await prisma.serviceOrder.updateMany({ where: { id, organizationId, status: "ready" }, data: { status: "delivered", deliveredAt: new Date(), stationId: null } })
-  if (claimed.count !== 1) throw new ServiceOrderError("La orden ya fue cobrada o cambió de estado", 409)
-
   // Se recalcula con los precios VIGENTES de la base de datos al momento de cobrar.
   const items = order.items.map((i) => {
     const price = round2(Number(i.variant.price))
@@ -541,6 +541,11 @@ export async function checkoutServiceOrder(
   const subtotal = round2(items.reduce((s, l) => s + l.lineTotal, 0))
   const tax = round2(items.reduce((s, l) => s + l.tax, 0))
   const total = round2(subtotal + tax)
+  if (!entries) return { total, customerId: order.customerId, locationId: order.locationId };
+
+  // Reclamar el cobro antes de crear la venta para que dos solicitudes no generen ventas duplicadas.
+  const claimed = await prisma.serviceOrder.updateMany({ where: { id, organizationId, status: "ready" }, data: { status: "delivered", deliveredAt: new Date(), stationId: null } })
+  if (claimed.count !== 1) throw new ServiceOrderError("La orden ya fue cobrada o cambió de estado", 409)
 
   const payload: PosSalePayload = {
     items: items.map(({ i, price, taxRate, lineTotal }) => ({
@@ -569,7 +574,7 @@ export async function checkoutServiceOrder(
     pointsEarned: order.customerId ? total : 0,
     pointsRedeemed: 0,
     pointsRedeemedValue: 0,
-    payments: [{ method, amount: total }],
+    payments: [],
     discounts: [],
   }
 
@@ -581,7 +586,9 @@ export async function checkoutServiceOrder(
   }
 
   let sale
+  let paid
   try {
+    paid = await attachServicePayment(payload, entries, { organizationId, locationId, userId: ctx.userId }, tip)
     sale = await createSale(organizationId, locationId, payload, ctx)
   } catch (err) {
     await prisma.serviceOrder.updateMany({ where: { id, status: "delivered", saleId: null }, data: { status: "ready", deliveredAt: null } })
@@ -596,7 +603,7 @@ export async function checkoutServiceOrder(
   }
   await addEvent(prisma, organizationId, id, "delivered", `Cobrada y entregada · venta ${sale.saleNumber}`, ctx.userId)
   broadcastServiceOrderChange(organizationId, id, "delivered", order.customerId)
-  return { saleId: sale.id, saleNumber: sale.saleNumber, locationName: sale.locationName, total }
+  return { saleId: sale.id, saleNumber: sale.saleNumber, locationName: sale.locationName, total, ...paid }
 }
 
 /**

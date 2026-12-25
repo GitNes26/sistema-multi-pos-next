@@ -8,6 +8,7 @@ import { prisma } from "@/lib/db";
 import { broadcastKdsUpdate } from "@/lib/kds/live";
 import { listUpcomingReservations } from "@/lib/tables/upcoming";
 import { jsonResponse } from "@/lib/api-helpers";
+import { resolveOperator } from "@/lib/station/server";
 
 // Guard del KDS: sesión de app (no portal) con organización y permiso de
 // pedidos (orders.view para leer / kds.operate para operar el tablero), igual
@@ -141,6 +142,11 @@ export async function PUT(req: Request) {
   const { session, organizationId } = guard;
 
   try {
+    // En una estación compartida firma la acción el empleado identificado, no la cuenta del equipo.
+    const actor = await resolveOperator(session, organizationId, "kds.operate");
+    if ("response" in actor) return actor.response;
+    const actorId = actor.operator.userId;
+
     const body = await req.json();
     const { orderItemId, status, orderId, action, notes } = body;
 
@@ -150,6 +156,9 @@ export async function PUT(req: Request) {
       if (!validStatuses.includes(status)) {
         return NextResponse.json({ ok: false, error: "Estado no válido" }, { status: 400 });
       }
+
+      const owned = await prisma.orderItem.findFirst({ where: { id: orderItemId, order: { organizationId } }, select: { id: true } });
+      if (!owned) return NextResponse.json({ ok: false, error: "Artículo no encontrado" }, { status: 404 });
 
       const item = await prisma.orderItem.update({
         where: { id: orderItemId },
@@ -173,6 +182,10 @@ export async function PUT(req: Request) {
           where: { id: item.orderId },
           data: { status: "preparing", kitchenDoneAt: null },
         });
+      }
+      // Queda registrado quién dejó lista (o regresó a preparación) la orden.
+      if (allReady !== (item.order.status === "ready")) {
+        await prisma.orderStatusHistory.create({ data: { orderId: item.orderId, status: allReady ? "ready" : "preparing", userId: actorId, notes: "cocina" } });
       }
 
       // Broadcast item update to all KDS screens
@@ -217,7 +230,7 @@ export async function PUT(req: Request) {
 
     // Order-level actions
     if (orderId && action) {
-      const order = await prisma.order.findUnique({ where: { id: orderId }, include: { preparation: true } });
+      const order = await prisma.order.findFirst({ where: { id: orderId, organizationId }, include: { preparation: true } });
       if (!order) {
         return NextResponse.json({ ok: false, error: "Orden no encontrada" }, { status: 404 });
       }
@@ -287,7 +300,7 @@ export async function PUT(req: Request) {
         data: {
           orderId,
           status: newStatus,
-          userId: (session.user as { id?: string }).id ?? null,
+          userId: actorId,
           notes: action,
         },
       });

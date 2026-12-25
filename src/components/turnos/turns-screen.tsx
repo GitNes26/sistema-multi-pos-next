@@ -8,6 +8,8 @@ import { AppearanceSync } from "@/components/appearance/appearance-sync";
 import { useLiveStream } from "@/hooks/use-live-stream";
 import { cn } from "@/lib/utils";
 import type { TurnCard, TurnsBoard } from "@/lib/service-orders/turns-board";
+import { TurnsBanners } from "./turns-banners";
+import type { TurnBanner } from "@/lib/service-orders/turns-banners";
 
 // Pantalla de turnos para la clientela: en proceso (con sus etapas, tiempo transcurrido y estimado), cola en espera y
 // listos. Avisa (banner + sonido + voz opcionales) cuando un vehículo termina. Solo muestra folio y vehículo: nunca
@@ -99,6 +101,7 @@ function ProgressCard({ card, extraMin }: { card: TurnCard; extraMin: number }) 
 
 export function TurnsScreen({ organizationName }: { organizationName: string }) {
   const [board, setBoard] = useState<TurnsBoard | null>(null);
+  const [banners, setBanners] = useState<TurnBanner[]>([]);
   const [error, setError] = useState(false);
   const [fetchedAt, setFetchedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
@@ -114,7 +117,7 @@ export function TurnsScreen({ organizationName }: { organizationName: string }) 
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/turnos", { cache: "no-store", credentials: "include" });
-      const json = (await res.json()) as { ok: boolean; board?: TurnsBoard };
+      const json = (await res.json()) as { ok: boolean; board?: TurnsBoard; banners?: TurnBanner[] };
       if (!res.ok || !json.ok || !json.board) throw new Error("fail");
       const next = json.board;
       // Aviso: lo que ahora está listo y antes no (la primera carga solo memoriza, no avisa).
@@ -133,6 +136,7 @@ export function TurnsScreen({ organizationName }: { organizationName: string }) 
       }
       knownReady.current = ids;
       setBoard(next);
+      setBanners(json.banners ?? []);
       setFetchedAt(Date.now());
       setNow(Date.now());
       setError(false);
@@ -289,6 +293,8 @@ export function TurnsScreen({ organizationName }: { organizationName: string }) 
             </div>
           </div>
         )}
+
+        <TurnsBanners items={banners} />
       </div>
     </>
   );

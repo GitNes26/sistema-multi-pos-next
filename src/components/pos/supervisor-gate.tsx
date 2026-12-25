@@ -4,9 +4,10 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useSession } from "next-auth/react";
 import { hasPermission } from "@/lib/auth/permissions";
 import { swalToast } from "@/lib/swal";
+import { PinInput } from "@/components/base/pin-input";
+import { PIN_LENGTH } from "@/lib/station/pin";
 import { DialogComponent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { ShieldCheck } from "lucide-react";
 import {
   POS_SUPERVISOR_PIN_DEFAULT,
@@ -46,7 +47,8 @@ export function SupervisorProvider({ children }: { children: ReactNode }) {
   const [pin, setPinState] = useState("");
   const [open, setOpen] = useState(false);
   const [action, setAction] = useState("");
-  const [error, setError] = useState(false);
+  const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
   const resolver = useRef<((ok: boolean) => void) | null>(null);
   const { data: session } = useSession();
   const [policy, setPolicy] = useState<{ required: boolean; actions: string[] }>({ required: false, actions: [] });
@@ -66,7 +68,7 @@ export function SupervisorProvider({ children }: { children: ReactNode }) {
         }
         setAction(act);
         setPin("");
-        setError(false);
+        setError("");
         setOpen(true);
         resolver.current = resolve;
       }),
@@ -96,14 +98,25 @@ export function SupervisorProvider({ children }: { children: ReactNode }) {
     resolver.current = null;
   };
 
-  const confirm = (value?: string) => {
-    const expected =
-      (typeof window !== "undefined" && localStorage.getItem(POS_SUPERVISOR_STORAGE_KEY)) ||
-      POS_SUPERVISOR_PIN_DEFAULT;
-    if ((value ?? pin) === expected) {
+  const confirm = async (value?: string) => {
+    const typed = value ?? pin;
+    if (typed.length !== PIN_LENGTH || checking) return;
+    setChecking(true);
+    const data = await fetch("/api/pos/supervisor", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin: typed }),
+    })
+      .then((r) => r.json())
+      .catch(() => null);
+    setChecking(false);
+    // Mientras ningún supervisor tenga PIN propio se conserva la clave de siempre.
+    const legacy = data?.ok && data.configured === false;
+    const expected = (typeof window !== "undefined" && localStorage.getItem(POS_SUPERVISOR_STORAGE_KEY)) || POS_SUPERVISOR_PIN_DEFAULT;
+    if (data?.ok && (legacy ? typed === expected : true)) {
       finish(true);
     } else {
-      setError(true);
+      setError(data?.error ?? (data ? "PIN incorrecto" : "Sin conexión: no se pudo validar"));
       setPin("");
     }
   };
@@ -129,27 +142,21 @@ export function SupervisorProvider({ children }: { children: ReactNode }) {
             <Button variant="outline" onClick={() => finish(false)}>
               Cancelar
             </Button>
-            <Button onClick={() => confirm()}>Autorizar</Button>
+            <Button disabled={checking || pin.length !== PIN_LENGTH} onClick={() => void confirm()}>{checking ? "Verificando…" : "Autorizar"}</Button>
           </>
         }
       >
-          <InputOTP
-            maxLength={6}
+          <PinInput
             value={pin}
             autoFocus
+            disabled={checking}
             onChange={(v) => {
-              setPin(v.replace(/\D/g, ""));
-              setError(false);
+              setPin(v);
+              setError("");
             }}
-            onComplete={confirm}
-          >
-            <InputOTPGroup>
-              {Array.from({ length: 6 }).map((_, i) => (
-                <InputOTPSlot key={i} index={i} />
-              ))}
-            </InputOTPGroup>
-          </InputOTP>
-          {error && <p className="text-xs text-destructive">PIN incorrecto</p>}
+            onComplete={(v) => void confirm(v)}
+          />
+          {error && <p role="alert" className="text-center text-xs text-destructive">{error}</p>}
       </DialogComponent>
     </SupervisorContext.Provider>
   );

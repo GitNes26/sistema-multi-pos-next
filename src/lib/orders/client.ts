@@ -125,7 +125,7 @@ export const ordersApi = {
       method: "POST",
       body: JSON.stringify(input),
     }),
-  payOrder: (id: string, input: { method: string; reference?: string | null }) =>
+  payOrder: (id: string, input: { payments?: { method: string; amount: number; reference?: string | null }[]; tip?: number }) =>
     json<{ ok: boolean; order: OrderDetail }>(`/api/orders/${id}/pay`, {
       method: "POST",
       body: JSON.stringify(input),

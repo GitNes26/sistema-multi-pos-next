@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db"
 import { ChecklistError, latestRuns, listTemplates, PHASE_LABEL, saveRun, type Phase } from "@/lib/checklists/server"
 import { getServiceOrder } from "@/lib/service-orders/server"
 import { ordersErrorResponse, requireOrdersSession } from "../../helpers"
+import { resolveOperator } from "@/lib/station/server"
 
 export const dynamic = "force-dynamic"
 
@@ -31,6 +32,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   if ("response" in guard) return guard.response
   const { id } = await ctx.params
   try {
+    const actor = await resolveOperator(guard.session, guard.organizationId, "service_orders.manage")
+    if ("response" in actor) return actor.response
     const order = await getServiceOrder(guard.organizationId, id)
     if (order.status === "delivered" || order.status === "cancelled") return NextResponse.json({ ok: false, error: "La orden ya está cerrada" }, { status: 409 })
     const body = (await req.json().catch(() => null)) as { phase?: string; notes?: string; items?: { label?: unknown; status?: unknown; note?: unknown; photoUrl?: unknown }[] } | null
@@ -41,7 +44,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       phase: String(body.phase ?? ""),
       notes: body.notes ?? null,
       items: body.items.map((i) => ({ label: String(i.label ?? ""), status: String(i.status ?? ""), note: i.note ? String(i.note) : null, photoUrl: i.photoUrl ? String(i.photoUrl) : null })),
-      actorUserId: guard.session.user.id,
+      actorUserId: actor.operator.userId,
     })
     const phase = String(body.phase) as Phase
     await prisma.serviceOrderEvent.create({
@@ -50,7 +53,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         orderId: id,
         type: "note",
         detail: `Revisión de ${PHASE_LABEL[phase] ?? phase}: ${result.issues ? `${result.issues} ${result.issues === 1 ? "problema" : "problemas"} registrado${result.issues === 1 ? "" : "s"}` : "sin problemas"}`,
-        actorUserId: guard.session.user.id,
+        actorUserId: actor.operator.userId,
       },
     })
     return NextResponse.json({ ok: true, ...result }, { status: 201 })

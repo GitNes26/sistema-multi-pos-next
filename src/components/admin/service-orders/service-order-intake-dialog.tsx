@@ -1,5 +1,6 @@
 "use client";
 
+import { stationFetch } from "@/components/station/station";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Car, Check, ClipboardList, KeyRound, Loader2, MapPin, Plus, UserRound } from "lucide-react";
 import { toast } from "sonner";
@@ -215,7 +216,7 @@ export function ServiceOrderIntakeDialog({
     if (!pickedCount) return setError("Elige al menos un servicio");
     setSaving(true);
     try {
-      const res = await fetch("/api/service-orders", {
+      const res = await stationFetch("/api/service-orders", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },

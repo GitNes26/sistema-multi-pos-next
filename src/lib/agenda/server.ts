@@ -1,3 +1,5 @@
+import { attachServicePayment } from "@/lib/payments/service-payment-server"
+import type { ServicePaymentEntry } from "@/lib/payments/service-payment"
 import type { $Enums, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { round2 } from "@/lib/pos/money";
@@ -499,8 +501,10 @@ export async function updateAppointment(
 export async function checkoutAppointment(
   organizationId: string,
   appointmentId: string,
-  method: $Enums.PaymentMethod,
-  ctx: { userId: string; employeeId: string | null }
+  /** `null` = solo cotizar: devuelve el total sin cobrar. */
+  entries: ServicePaymentEntry[] | null,
+  ctx: { userId: string; employeeId: string | null },
+  tip = 0
 ) {
   const appointment = await prisma.appointment.findFirst({
     where: { id: appointmentId, organizationId },
@@ -529,6 +533,13 @@ export async function checkoutAppointment(
     throw new AgendaError("La cita se marcó como «No asistió» (pasó la tolerancia sin registrar la llegada). Usa «Llegó» con un motivo para recibirla y luego cóbrala.", 409);
   }
 
+  const price = Number(appointment.variant.price);
+  const taxRate = Number(appointment.variant.product.taxRate);
+  const subtotal = round2(price);
+  const tax = round2(subtotal * taxRate);
+  const total = round2(subtotal + tax);
+  if (!entries) return { total, customerId: appointment.customerId, locationId: appointment.locationId };
+
   // Reclamar el cobro antes de crear la venta para que dos solicitudes
   // concurrentes no generen ventas duplicadas.
   const claimed = await prisma.appointment.updateMany({
@@ -542,12 +553,6 @@ export async function checkoutAppointment(
   if (arrival.count === 1) {
     await recordAppointmentEvent(prisma, { organizationId, appointmentId: appointment.id, type: "checked_in", toStatus: "completed", actorUserId: ctx.userId, reason: "Registrada al cobrar" });
   }
-
-  const price = Number(appointment.variant.price);
-  const taxRate = Number(appointment.variant.product.taxRate);
-  const subtotal = round2(price);
-  const tax = round2(subtotal * taxRate);
-  const total = round2(subtotal + tax);
 
   const payload: PosSalePayload = {
     items: [
@@ -578,13 +583,15 @@ export async function checkoutAppointment(
     pointsEarned: appointment.customerId ? total : 0,
     pointsRedeemed: 0,
     pointsRedeemedValue: 0,
-    payments: [{ method, amount: total }],
+    payments: [],
     discounts: [],
   };
 
   const locationId = appointment.locationId ?? (await resolveAgendaLocation(organizationId));
   let sale;
+  let paid;
   try {
+    paid = await attachServicePayment(payload, entries, { organizationId, locationId, userId: ctx.userId }, tip);
     sale = await createSale(organizationId, locationId, payload, ctx);
   } catch (err) {
     await prisma.appointment.updateMany({
@@ -609,7 +616,7 @@ export async function checkoutAppointment(
     reason: `Cobrada · venta ${sale.saleNumber}`,
   });
 
-  return { saleId: sale.id, saleNumber: sale.saleNumber, locationName: sale.locationName, total };
+  return { saleId: sale.id, saleNumber: sale.saleNumber, locationName: sale.locationName, total, ...paid };
 }
 
 async function resolveAgendaLocation(organizationId: string): Promise<string> {

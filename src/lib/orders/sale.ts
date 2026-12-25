@@ -2,6 +2,7 @@ import { recipeManagedItemKeys } from "@/lib/inventory/recipes"
 import type { $Enums, Prisma } from "@prisma/client"
 import { prisma } from "@/lib/db"
 import { resolveUnitCosts } from "@/lib/pos/cost"
+import { chargeSaleToCredit } from "@/lib/credit/charge-sale"
 
 // Un pedido del portal ES una venta: la mercancía sale de una sucursal y el
 // dinero llega a caja. Al cobrarse en tienda o al entregarse, el pedido se
@@ -26,6 +27,11 @@ export interface OrderSaleCtx {
   employeeId?: string | null
   /** Caja donde se cobró (cobro en tienda); si no, la caja abierta de la sucursal. */
   cashSessionId?: string | null
+  /** Pagos capturados en el cobro en tienda (varios métodos o por persona). */
+  payments?: { method: $Enums.PaymentMethod; amount: number; reference?: string | null }[]
+  changeGiven?: number
+  /** Parte a crédito que todavía no se le ha cargado al cliente. */
+  creditCharge?: number
 }
 
 /**
@@ -70,7 +76,7 @@ export async function recordOrderSale(organizationId: string, orderId: string, c
   // El impuesto no se guarda aparte en el pedido: es lo que resta del total.
   const tax = round2(Math.max(0, total + pointsValue - subtotal + discount - deliveryFee))
   const method = (order.paymentMethod ?? "cash") as $Enums.PaymentMethod
-  const isCredit = method === "credit"
+  const isCredit = method === "credit" || Boolean(ctx.payments?.some((p) => p.method === "credit"))
   const pointsEarned =
     order.customerId && org?.loyaltyEnabled && !(isCredit && creditPolicy && !creditPolicy.creditEarnsPoints)
       ? round2(total * num(org.pointsPerCurrency))
@@ -95,7 +101,7 @@ export async function recordOrderSale(organizationId: string, orderId: string, c
           tip,
           pointsEarned,
           pointsRedeemed: num(order.pointsRedeemed),
-          changeGiven: 0,
+          changeGiven: ctx.changeGiven ?? 0,
           status: "completed",
           notes: [
             `Venta por pedido ${folio} (${order.deliveryMethod === "delivery" ? "a domicilio" : "recoger en sucursal"})`,
@@ -137,7 +143,14 @@ export async function recordOrderSale(organizationId: string, orderId: string, c
       })
 
       // El pago registra todo lo cobrado (venta + propina), como en el POS.
-      await tx.salePayment.create({ data: { saleId: sale.id, method, amount: orderTotal, reference: order.paymentReference } })
+      if (ctx.payments?.length) {
+        await tx.salePayment.createMany({ data: ctx.payments.map((p) => ({ saleId: sale.id, method: p.method, amount: p.amount, reference: p.reference ?? null })) })
+      } else {
+        await tx.salePayment.create({ data: { saleId: sale.id, method, amount: orderTotal, reference: order.paymentReference } })
+      }
+      if (ctx.creditCharge && ctx.creditCharge > 0) {
+        await chargeSaleToCredit(tx, organizationId, { customerId: order.customerId, amount: ctx.creditCharge, saleId: sale.id, description: `Pedido ${folio}` })
+      }
 
       // Inventario: la mercancía ya salió, así que se descuenta aunque quede en
       // negativo (el faltante se ve en inventario en lugar de ocultarse).

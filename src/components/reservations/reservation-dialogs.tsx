@@ -1,20 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Banknote,
-  CalendarRange,
-  Check,
-  CreditCard,
-  Loader2,
-  MessageSquareText,
-  Plus,
-  Trash2,
-  UserRound,
-  X,
-  ArrowLeftRight,
-} from "lucide-react";
+import { Banknote, CalendarRange, Check, Loader2, MessageSquareText, Plus, Trash2, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
+import { ServicePaymentDialog } from "@/components/shared/service-payment-dialog";
 import { DialogComponent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -384,12 +373,6 @@ export function ReservationCreateDialog({ open, onOpenChange, day, units, packag
 
 // ── Detalle + acciones + checkout ────────────────────────────────────────────
 
-const METHODS = [
-  { value: "cash", label: "Efectivo", icon: Banknote },
-  { value: "card", label: "Tarjeta", icon: CreditCard },
-  { value: "transfer", label: "Transferencia", icon: ArrowLeftRight },
-] as const;
-
 interface DetailDialogProps {
   reservation: ReservationView | null;
   canManage: boolean;
@@ -401,7 +384,6 @@ export function ReservationDetailDialog({ reservation, canManage, onOpenChange, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [checkingOut, setCheckingOut] = useState(false);
-  const [method, setMethod] = useState<"cash" | "card" | "transfer">("cash");
   const [result, setResult] = useState<{ saleNumber: string; total: number } | null>(null);
   const [rescheduling, setRescheduling] = useState(false);
   const [startYmd, setStartYmd] = useState("");
@@ -464,26 +446,6 @@ export function ReservationDetailDialog({ reservation, canManage, onOpenChange, 
     }
   };
 
-  const checkout = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/reservaciones/${reservation.id}/checkout`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ method }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error ?? "No se pudo cobrar");
-      setResult({ saleNumber: data.saleNumber, total: data.total });
-      toast.success("Reservación cobrada");
-      onChanged();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo cobrar");
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <DialogComponent
@@ -571,44 +533,26 @@ export function ReservationDetailDialog({ reservation, canManage, onOpenChange, 
         </div>
       )}
 
-      {/* Checkout */}
-      {checkingOut ? (
-        <div className="space-y-3 rounded-xl border p-3">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold">Cobrar renta</p>
-            <p className="text-lg font-bold text-primary">{fmtMoney(reservation.total)}</p>
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            {METHODS.map((m) => (
-              <button
-                key={m.value}
-                type="button"
-                onClick={() => setMethod(m.value)}
-                className={cn(
-                  "flex min-w-0 items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-sm font-medium transition",
-                  method === m.value ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted"
-                )}
-              >
-                <m.icon className="size-4 shrink-0" />
-                <span className="truncate">{m.label}</span>
-              </button>
-            ))}
-          </div>
-          <Button className="w-full" onClick={() => void checkout()} disabled={busy}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <CreditCard className="size-4" />}
-            Cobrar y completar
-          </Button>
-          {result && (
-            <p className="flex items-center gap-1.5 rounded-lg bg-success/10 px-3 py-2 text-sm font-medium text-success-ink">
-              <Check className="size-4" /> Venta {result.saleNumber} por {fmtMoney(result.total)} registrada.
-            </p>
-          )}
-        </div>
+      {result ? (
+        <p className="flex items-center gap-1.5 rounded-lg bg-success/10 px-3 py-2 text-sm font-medium text-success-ink">
+          <Check className="size-4" /> Venta {result.saleNumber} por {fmtMoney(result.total)} registrada.
+        </p>
       ) : reservation.saleId ? (
         <p className="rounded-lg bg-success/10 px-3 py-2 text-sm font-medium text-success-ink">
           Reservación cobrada: venta registrada con puntos para el cliente.
         </p>
       ) : null}
+      <ServicePaymentDialog
+        open={checkingOut}
+        onOpenChange={setCheckingOut}
+        title="Cobrar renta"
+        description={reservation.customer?.fullName ?? "Cliente de mostrador"}
+        url={`/api/reservaciones/${reservation.id}/checkout`}
+        onPaid={(paid) => {
+          setResult(paid);
+          onChanged();
+        }}
+      />
 
       <RentalLifecycle reservation={reservation} canManage={canManage} onChanged={onChanged} />
 

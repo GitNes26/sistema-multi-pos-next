@@ -4,6 +4,7 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Building2 } from "lucide-react";
 import { KitchenDisplay } from "@/components/kds/kitchen-display";
+import { StationBar } from "@/components/station/station";
 import { LiveBadge } from "@/components/shared/live-badge";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { NotificationsBell } from "@/components/layout/notifications-bell";
@@ -57,6 +58,7 @@ export default function KDSPage() {
           <ThemeToggle />
         </div>
       </div>
+      <StationBar className="mb-3" />
       <KitchenDisplay />
       </div>
     </>
