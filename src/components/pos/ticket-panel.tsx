@@ -92,7 +92,9 @@ export function TicketPanel({
     return mode === "builder" || mode === "variant"
   }
   // Enviar a cocina: líneas del ticket aún no enviadas (qty > sentQty).
-  const unsentLines = items.filter((i) => i.qty > (i.sentQty ?? 0))
+  const source = usePosStore((s) => s.source)
+  // Lo de una orden no va a cocina.
+  const unsentLines = items.filter((i) => !i.locked && i.qty > (i.sentQty ?? 0))
   const anySent = items.some((i) => (i.sentQty ?? 0) > 0)
   const [sendingKitchen, setSendingKitchen] = useState(false)
   const [kitchenError, setKitchenError] = useState<string | null>(null)
@@ -288,6 +290,12 @@ export function TicketPanel({
         </Button>
       </div>
 
+      {source && (
+        <p role="status" className="shrink-0 border-b bg-primary/10 px-4 py-2 text-xs text-primary">
+          Cobrando <strong>{source.label}</strong>. Agrega lo que falte y cobra todo junto; «Limpiar» lo quita sin cobrarlo.
+        </p>
+      )}
+
       {/* Items list */}
       <div
         ref={listRef}
@@ -355,7 +363,7 @@ export function TicketPanel({
               >
                 <TicketItemRow
                   item={item}
-                  onAssignGuest={guestOn && (item.sentQty ?? 0) === 0 ? setAssigning : undefined}
+                  onAssignGuest={guestOn && !item.locked && (item.sentQty ?? 0) === 0 ? setAssigning : undefined}
                   itemRef={(el) => {
                     rowRefs.current[item.key] = el
                   }}
@@ -365,7 +373,7 @@ export function TicketPanel({
                   onRemove={(k) => void removeLine(k)}
                   onSetQty={(k, q) => void setItemQty(k, q)}
                   onEdit={onEditLine}
-                  onConfigure={configurable(item) ? onEditLine : undefined}
+                  onConfigure={!item.locked && configurable(item) ? onEditLine : undefined}
                 />
               </motion.div>
               )),

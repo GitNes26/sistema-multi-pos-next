@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { startDelivery } from "@/lib/orders/server";
 import { ordersGuard, ordersErrorResponse } from "../../guard";
+import { stationSign } from "@/lib/station/server";
 
 export async function POST(
   req: Request,
@@ -11,6 +12,8 @@ export async function POST(
   // cocina: la cocina solo opera el tablero (kds.operate).
   const guard = await ordersGuard("delivery.manage");
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, "delivery.manage");
+  if (signed) return signed;
   const { id } = await params;
 
   try {

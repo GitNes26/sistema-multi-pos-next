@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db"
 import { assertPermission, PermissionDeniedError } from "@/lib/auth/server-permissions"
 import { effectiveOrgId } from "@/lib/auth/org-context"
 import { requirePosSession } from "../../helpers"
+import { stationSign } from "@/lib/station/server";
 
 export const dynamic = "force-dynamic"
 
@@ -11,6 +12,8 @@ export const dynamic = "force-dynamic"
 export async function DELETE(req: Request) {
   const guard = await requirePosSession()
   if ("response" in guard) return guard.response
+  const signed = await stationSign(guard, "orders.manage");
+  if (signed) return signed;
   const organizationId = effectiveOrgId(guard.session)!
   try {
     assertPermission(guard.session, "orders.manage")

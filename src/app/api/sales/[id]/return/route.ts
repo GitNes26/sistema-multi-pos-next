@@ -2,6 +2,7 @@ import { jsonResponse } from "@/lib/api-helpers";
 import { NextRequest, NextResponse } from "next/server";
 import { salesGuard, salesErrorResponse } from "../../guard";
 import { createReturn, getSaleReturnContext } from "@/lib/returns/server";
+import { stationSign } from "@/lib/station/server";
 
 // GET /api/sales/[id]/return — contexto de bonificación (cliente y opciones habilitadas)
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -20,6 +21,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const guard = await salesGuard("sales.view");
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, "sales.view");
+  if (signed) return signed;
 
   try {
     const { id } = await params;

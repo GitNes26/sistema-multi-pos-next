@@ -90,7 +90,9 @@ const DIFFERENTIATORS = [
 ]
 
 const FEATURES = [
-  { icon: ScanBarcode, title: "Punto de venta", text: "Escáner, venta a granel, pagos divididos, cliente con lealtad antes de cobrar y cierre de caja con aprobación de supervisor." },
+  { icon: ScanBarcode, title: "Punto de venta", text: "Escáner, venta a granel, pagos combinados o divididos, cliente con lealtad antes de cobrar y cierre de caja con aprobación de supervisor. Los servicios y rentas también se cobran aquí, con productos en el mismo ticket." },
+  { icon: Users, title: "Un equipo, varias personas", text: "Deja una sola sesión en la caja, la cocina o el mostrador: cada quien firma lo que hace con su número de empleado y un PIN de 4 números, con sus propios permisos." },
+  { icon: ShieldCheck, title: "Cambios y cancelaciones con firma", text: "Cambiar o cancelar un servicio o una renta lo autoriza quien tiene el permiso, con su PIN, y queda en el historial." },
   { icon: Boxes, title: "Inventario inteligente", text: "Productos con variantes, revisiones periódicas y alertas automáticas de stock bajo." },
   { icon: Truck, title: "Pedidos en línea", text: "Para recoger o a domicilio, con rastreo GPS en vivo y confirmación segura con QR o PIN." },
   { icon: Gift, title: "Lealtad y promociones", text: "Programa de puntos y publicaciones programadas para fidelizar a tus clientes." },
@@ -177,6 +179,10 @@ const FAQS = [
   {
     q: "¿Cómo manejo traslados entre sucursales?",
     a: "Disponible en los planes que incluyen traslados (el plan Miscelánea no los trae). Solicitas, preparas y despachas la mercancía, asignas al chofer (trabajador o externo con enlace para compartir su ubicación) y el destino recibe contando lo que llegó; las diferencias quedan registradas.",
+  },
+  {
+    q: "¿Varias personas pueden usar la misma computadora o tablet?",
+    a: "Sí. Activas las estaciones compartidas para tu empresa y marcas los equipos que se comparten (no depende de la sucursal). En ellos, cobrar, enviar a cocina, mover pedidos, órdenes o inventario pide número de empleado y PIN, y cada quien solo puede hacer lo que permitan su rol y la cuenta abierta en el equipo. En su propio equipo, cada persona entra con su cuenta, sin PIN.",
   },
   {
     q: "¿Cómo contrato un plan?",

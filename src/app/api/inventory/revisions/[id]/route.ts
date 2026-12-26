@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { inventoryGuard, inventoryErrorResponse } from "../../guard";
 import { getRevision, updateRevisionNotes } from "@/lib/inventory/server";
+import { stationSign } from "@/lib/station/server";
 
 // FASE 8.5 — Detalle de una revisión física (GET) y actualización de notas (PATCH).
 
@@ -23,6 +24,8 @@ export async function GET(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const guard = await inventoryGuard("inventory.revision");
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, "inventory.revision");
+  if (signed) return signed;
   const { organizationId } = guard;
 
   const parts = req.nextUrl.pathname.split("/").filter(Boolean);

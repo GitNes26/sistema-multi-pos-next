@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { acceptDelivery, assignDriver, listDriverOptions } from "@/lib/orders/server";
 import { ordersGuard, ordersErrorResponse } from "../../guard";
+import { stationSign } from "@/lib/station/server";
 
 // Reparto de pedidos a domicilio.
 // GET  → empleados que pueden repartir (repartidores primero).
@@ -23,6 +24,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const body = (await req.json().catch(() => ({}))) as { action?: string; employeeId?: string };
   const guard = await ordersGuard(body.action === "accept" ? "delivery.manage" : "orders.manage");
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, body.action === "accept" ? "delivery.manage" : "orders.manage");
+  if (signed) return signed;
 
   try {
     const me = await prisma.employee.findFirst({

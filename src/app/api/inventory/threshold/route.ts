@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { inventoryGuard, inventoryErrorResponse } from "../guard";
 import { setMinThreshold } from "@/lib/inventory/server";
+import { stationSign } from "@/lib/station/server";
 
 // FASE 8.3 — Stock mínimo (umbral de alerta) de una fila de inventario.
 
 export async function POST(req: NextRequest) {
   const guard = await inventoryGuard("inventory.manage");
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, "inventory.manage");
+  if (signed) return signed;
   const { organizationId } = guard;
 
   try {

@@ -1,6 +1,6 @@
 "use client";
 
-import { StationBar, stationFetch } from "@/components/station/station";
+import { stationFetch } from "@/components/station/station";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowRight, CheckCircle2, ClipboardCheck, ClipboardList, Clock, KeyRound, Loader2, MapPin, Plus, Settings2, Car, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -111,7 +111,6 @@ export function ServiceOrdersBoard({ canManage, canConfigure, canManageAssets }:
 
   return (
     <div className="space-y-4">
-      <StationBar />
       <div className="flex flex-wrap items-center gap-2">
         {flows.length > 1 && (
           <SegmentedFilter

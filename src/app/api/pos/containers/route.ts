@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { effectiveOrgId } from "@/lib/auth/org-context"
 import { containersAvailable, DepositError, getContainerBalances, getCustomerContainerBalances, getRetainedDeposits, refundContainers, writeOffContainers } from "@/lib/deposits/server"
 import { requirePosSession } from "../helpers"
+import { stationSign } from "@/lib/station/server";
 
 // Envases con importe: saldo en circulación de la sucursal y devolución (el importe sale en efectivo de la caja).
 
@@ -30,6 +31,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const guard = await requirePosSession()
   if ("response" in guard) return guard.response
+  const signed = await stationSign(guard, "pos.use");
+  if (signed) return signed;
   const { session } = guard
   const organizationId = effectiveOrgId(session)!
   if (!(await containersAvailable(organizationId))) return NextResponse.json({ ok: false, error: "Los envases retornables no aplican a tu tipo de negocio" }, { status: 409 })

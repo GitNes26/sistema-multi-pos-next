@@ -8,6 +8,7 @@ import {
   PermissionDeniedError,
 } from "@/lib/auth/server-permissions";
 import { getCashierContext, requirePosSession, resolveLocationId } from "../helpers";
+import { stationSign } from "@/lib/station/server";
 
 export async function GET(req: Request) {
   const guard = await requirePosSession();
@@ -23,6 +24,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const guard = await requirePosSession();
   if ("response" in guard) return guard.response;
+  const signed = await stationSign(guard, "pos.use");
+  if (signed) return signed;
   const { session } = guard;
   const organizationId = effectiveOrgId(session)!;
 

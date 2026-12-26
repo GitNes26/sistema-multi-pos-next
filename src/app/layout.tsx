@@ -3,6 +3,8 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { Providers } from "@/providers";
 import { HttpErrorToast } from "@/components/api/http-error-toast";
+import { Toaster } from "@/components/ui/sonner";
+import { StationGate } from "@/components/station/station";
 import { SplashScreen } from "@/components/shared/splash-screen"
 import { PwaLinkGuard } from "@/components/shared/pwa-link-guard"
 import { GuideProvider } from "@/components/shared/guide/guide-provider"
@@ -71,6 +73,8 @@ export default function RootLayout({
           <SplashScreen />
           <PwaLinkGuard />
           <HttpErrorToast />
+          <Toaster position="top-center" />
+          <StationGate />
           {children}
           {/* La guía puede cruzar panel, POS, agenda, reservaciones, cocina y portal. */}
           <GuideProvider />

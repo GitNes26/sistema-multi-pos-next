@@ -242,6 +242,8 @@ Gestiona contenido visible en el Portal de Clientes:
 | Usuarios | `users.manage` | Administrar usuarios, roles y permisos |
 | Publicaciones | `publications.manage` | Gestionar publicaciones |
 | Supervisor | `supervisor.approve` | Aprobar acciones |
+| Supervisor | `services.change_items` | Autorizar cambio de servicios o artículos |
+| Supervisor | `services.cancel` | Autorizar cancelación de órdenes, citas y rentas |
 | Organizaciones | `organizations.manage` | Gestionar organizaciones (Solo SuperAdmin) |
 
 ### 3.10 Reportes (`/admin/reports`)

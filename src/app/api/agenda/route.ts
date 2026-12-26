@@ -7,6 +7,7 @@ import {
   getAgendaStaff,
   getBookableServices,
 } from "@/lib/agenda/server";
+import { stationSign } from "@/lib/station/server";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const guard = await requireAgendaSession("appointments.manage");
   if ("response" in guard) return guard.response;
+  const signed = await stationSign(guard, "appointments.manage");
+  if (signed) return signed;
   const { organizationId, session } = guard;
 
   try {

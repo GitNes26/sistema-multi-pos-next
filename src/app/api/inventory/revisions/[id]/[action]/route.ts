@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { inventoryGuard, inventoryErrorResponse } from "../../../guard";
 import { completeRevision, cancelRevision } from "@/lib/inventory/server";
+import { stationSign } from "@/lib/station/server";
 
 // FASE 8.5 — Finalizar (POST complete) o cancelar (POST cancel) una revisión.
 
@@ -10,6 +11,8 @@ export async function POST(
 ) {
   const guard = await inventoryGuard("inventory.revision");
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, "inventory.revision");
+  if (signed) return signed;
   const { organizationId, userId } = guard;
   const { id, action } = await context.params;
 

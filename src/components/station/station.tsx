@@ -10,24 +10,17 @@ import { swalToast } from "@/lib/swal";
 import { OPERATOR_TTL_MS, PIN_PATTERN } from "@/lib/station/pin";
 
 /**
- * Estación compartida en pantalla: `stationFetch` pide número y PIN cuando el
- * servidor lo exige y reintenta la acción. `<StationBar />` debe estar montado.
+ * Estación compartida en pantalla. `<StationGate />` (montado una vez en la raíz)
+ * atiende cualquier petición que exija saber quién eres: pide número y PIN y la
+ * repite. `<StationBar />` solo muestra el estado en cada área de trabajo.
  */
 
-let askOperator: (() => Promise<boolean>) | null = null;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
 
-export async function stationFetch(input: string, init?: RequestInit): Promise<Response> {
-  const response = await fetch(input, init);
-  if (response.status !== 428 || !askOperator) {
-    if (response.ok) notify();
-    return response;
-  }
-  if (!(await askOperator())) return response;
-  const retry = await fetch(input, init);
-  if (retry.ok) notify();
-  return retry;
+/** Las peticiones son un `fetch` normal: la estación se encarga por fuera. */
+export function stationFetch(input: string, init?: RequestInit): Promise<Response> {
+  return fetch(input, init);
 }
 
 interface Status {
@@ -36,19 +29,13 @@ interface Status {
   operator: { name: string } | null;
 }
 
-export function StationBar({ className }: { className?: string }) {
+function useStationStatus() {
   const [status, setStatus] = useState<Status | null>(null);
-  const [open, setOpen] = useState(false);
-  const [code, setCode] = useState("");
-  const [pin, setPin] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const resolver = useRef<((ok: boolean) => void) | null>(null);
   const expiry = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const refresh = useCallback(async () => {
     const data = await fetch("/api/station", { cache: "no-store" })
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : null))
       .catch(() => null);
     if (!data?.ok) return;
     setStatus(data);
@@ -57,32 +44,100 @@ export function StationBar({ className }: { className?: string }) {
     if (data.operator) expiry.current = setTimeout(() => setStatus((s) => (s ? { ...s, operator: null } : s)), OPERATOR_TTL_MS);
   }, []);
 
-  const finish = useCallback((ok: boolean) => {
-    setOpen(false);
-    resolver.current?.(ok);
-    resolver.current = null;
-  }, []);
-
   useEffect(() => {
     void refresh();
     const onAction = () => void refresh();
     listeners.add(onAction);
-    askOperator = () =>
-      new Promise<boolean>((resolve) => {
-        resolver.current?.(false);
-        resolver.current = resolve;
-        setCode("");
-        setPin("");
-        setError("");
-        setOpen(true);
-      });
     return () => {
       listeners.delete(onAction);
-      askOperator = null;
-      resolver.current?.(false);
       if (expiry.current) clearTimeout(expiry.current);
     };
   }, [refresh]);
+
+  return { status, refresh };
+}
+
+export function StationBar({ className }: { className?: string }) {
+  const { status } = useStationStatus();
+
+  const leave = async () => {
+    await fetch("/api/station/operator", { method: "DELETE" }).catch(() => undefined);
+    notify();
+    swalToast("Listo, la siguiente acción pedirá PIN");
+  };
+
+  if (!status?.enabled || !status.device) return null;
+
+  return (
+    <div className={`flex flex-wrap items-center gap-2 rounded-2xl border bg-card px-3 py-2 text-sm ${className ?? ""}`}>
+      <UsersRound className="size-4 shrink-0 text-primary" />
+      <span className="font-semibold">Estación compartida</span>
+      <span className="min-w-0 flex-1 truncate text-muted-foreground">
+        {status.operator ? (
+          <span className="inline-flex items-center gap-1 text-foreground">
+            <UserCheck className="size-4" /> {status.operator.name}
+          </span>
+        ) : (
+          "Cada acción pide número y PIN"
+        )}
+      </span>
+      {status.operator && (
+        <Button variant="outline" size="sm" onClick={leave}>
+          <LogOut className="size-4" /> Salir
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export function StationGate() {
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState("");
+  const [pin, setPin] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const waiting = useRef<((ok: boolean) => void)[]>([]);
+
+  const finish = useCallback((ok: boolean) => {
+    setOpen(false);
+    waiting.current.splice(0).forEach((resolve) => resolve(ok));
+  }, []);
+
+  useEffect(() => {
+    const original = window.fetch;
+    let active = true;
+    // Varias peticiones a la vez comparten un solo diálogo.
+    const ask = () =>
+      new Promise<boolean>((resolve) => {
+        if (!waiting.current.length) {
+          setCode("");
+          setPin("");
+          setError("");
+          setOpen(true);
+        }
+        waiting.current.push(resolve);
+      });
+    const intercept: typeof window.fetch = async (input, init) => {
+      const response = await original(input, init);
+      const writes = (init?.method ?? "GET").toUpperCase() !== "GET";
+      if (!active) return response;
+      if (response.status !== 428) {
+        if (writes && response.ok) notify();
+        return response;
+      }
+      const data = await response.clone().json().catch(() => null);
+      if (data?.code !== "operator_required" || !(await ask())) return response;
+      const retry = await original(input, init);
+      if (retry.ok) notify();
+      return retry;
+    };
+    window.fetch = intercept;
+    return () => {
+      active = false;
+      if (window.fetch === intercept) window.fetch = original;
+      waiting.current.splice(0).forEach((resolve) => resolve(false));
+    };
+  }, []);
 
   const submit = async (event?: React.FormEvent, typedPin = pin) => {
     event?.preventDefault();
@@ -107,38 +162,11 @@ export function StationBar({ className }: { className?: string }) {
       setError(data?.error ?? "No se pudo verificar. Revisa tu conexión.");
       return;
     }
-    await refresh();
+    notify();
     finish(true);
   };
 
-  const leave = async () => {
-    await fetch("/api/station/operator", { method: "DELETE" }).catch(() => undefined);
-    await refresh();
-    swalToast("Listo, la siguiente acción pedirá PIN");
-  };
-
-  if (!status?.enabled || !status.device) return null;
-
   return (
-    <>
-      <div className={`flex flex-wrap items-center gap-2 rounded-2xl border bg-card px-3 py-2 text-sm ${className ?? ""}`}>
-        <UsersRound className="size-4 shrink-0 text-primary" />
-        <span className="font-semibold">Estación compartida</span>
-        <span className="min-w-0 flex-1 truncate text-muted-foreground">
-          {status.operator ? (
-            <span className="inline-flex items-center gap-1 text-foreground">
-              <UserCheck className="size-4" /> {status.operator.name}
-            </span>
-          ) : (
-            "Cada acción pide número y PIN"
-          )}
-        </span>
-        {status.operator && (
-          <Button variant="outline" size="sm" onClick={leave}>
-            <LogOut className="size-4" /> Salir
-          </Button>
-        )}
-      </div>
       <DialogComponent
         open={open}
         onOpenChange={(next) => !next && finish(false)}
@@ -190,6 +218,5 @@ export function StationBar({ className }: { className?: string }) {
           <button type="submit" className="sr-only" tabIndex={-1} aria-hidden="true">Continuar</button>
         </form>
       </DialogComponent>
-    </>
   );
 }

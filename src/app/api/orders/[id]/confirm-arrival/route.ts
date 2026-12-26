@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { confirmArrival } from "@/lib/orders/server";
 import { ordersGuard, ordersErrorResponse } from "../../guard";
+import { stationSign } from "@/lib/station/server";
 
 export async function POST(
   _req: Request,
@@ -10,6 +11,8 @@ export async function POST(
   // Confirmar la llegada es tarea del repartidor (delivery.manage).
   const guard = await ordersGuard("delivery.manage");
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, "delivery.manage");
+  if (signed) return signed;
   const { id } = await params;
 
   try {

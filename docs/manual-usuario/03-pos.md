@@ -39,8 +39,14 @@ tipo de negocio. Antes de cobrar tu primer ticket, el cajero debe **abrir caja**
    - **Puntos:** canjea puntos de lealtad (100 puntos = $1).
    - **Crédito:** venta fiada (ver capítulo 8; valida límite y saldo del cliente).
    - **Otro:** voucher, transferencia u otros.
-2. Puedes **dividir el pago** entre varios métodos (mitad efectivo, mitad tarjeta).
+2. Puedes **combinar métodos** (varias tarjetas y efectivo) o **dividir la cuenta** entre varias personas.
 3. Confirma. Se imprime el **ticket de 80 mm** con la misma jerarquía del comprobante mostrado al terminar: empresa, sucursal, artículos, descuentos, puntos, pagos y total.
+
+**Cobrar un servicio o una renta en el POS:** en una orden lista, una cita o una renta confirmada pulsa
+**Cobrar en POS**. El servicio entra fijo al ticket; agrega productos o descuentos y cobra todo en una sola venta.
+
+**En un equipo compartido** (ver 2.9.1) al cobrar, abrir o cerrar caja y enviar a cocina se pide número de
+empleado y PIN.
 
 ### 3.1.4 Descuentos y supervisor
 

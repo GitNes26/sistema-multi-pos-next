@@ -70,6 +70,8 @@ export const PERMISSIONS = [
   { key: "users.manage", module: "users", action: "manage", label: "Administrar usuarios, roles y permisos" },
   { key: "publications.manage", module: "publications", action: "manage", label: "Gestionar publicaciones" },
   { key: "supervisor.approve", module: "supervisor", action: "approve", label: "Aprobar acciones" },
+  { key: "services.change_items", module: "supervisor", action: "change_items", label: "Autorizar el cambio de servicios o artículos de una orden, cita o renta" },
+  { key: "services.cancel", module: "supervisor", action: "cancel", label: "Autorizar la cancelación de órdenes, citas y rentas" },
   { key: "kit.manage", module: "kit", action: "manage", label: "Editar el Kit POS que se ofrece en la landing", superAdminOnly: true },
   { key: "organizations.manage", module: "organizations", action: "manage", label: "Gestionar organizaciones y asignar admins", superAdminOnly: true },
 ] as const;

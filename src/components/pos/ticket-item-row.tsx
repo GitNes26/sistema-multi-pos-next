@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Check, Minus, Package, Pencil, Plus, Scale, StickyNote, Trash2, UserRound } from "lucide-react";
+import { Check, Lock, Minus, Package, Pencil, Plus, Scale, StickyNote, Trash2, UserRound } from "lucide-react";
 import type { PosLineItem } from "@/types/pos";
 import { money } from "@/lib/pos/money";
 import { cn } from "@/lib/utils";
@@ -81,7 +81,7 @@ export const TicketItemRow = memo(function TicketItemRow({
       </div>
       <motion.div
         ref={itemRef}
-        drag="x"
+        drag={item.locked ? false : "x"}
         dragConstraints={{ left: -96, right: 0 }}
         dragElastic={0.1}
         onDragEnd={(_, info) => {
@@ -160,7 +160,11 @@ export const TicketItemRow = memo(function TicketItemRow({
         </div>
         </div>
 
-        {isBulk ? (
+        {item.locked ? (
+          <span className="flex shrink-0 items-center gap-1 rounded-lg bg-muted px-2 py-1 text-sm font-semibold tabular-nums" title="Viene de la orden: no se puede cambiar aquí">
+            <Lock className="size-3 text-muted-foreground" /> {item.qty}
+          </span>
+        ) : isBulk ? (
           // Granel: la cantidad se captura con el modal de peso/monto.
           <div className="flex shrink-0 items-center gap-1">
             <button

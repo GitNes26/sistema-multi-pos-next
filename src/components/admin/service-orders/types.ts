@@ -35,7 +35,7 @@ export interface ServiceOrder {
   employee: { id: string; fullName: string } | null
   flow: { id: string; name: string }
   stage: { id: string; label: string; isReady: boolean }
-  items: { id: string; productName: string; variantName: string | null; quantity: number; unitPrice: number; lineTotal: number }[]
+  items: { id: string; variantId: string; productName: string; variantName: string | null; quantity: number; unitPrice: number; lineTotal: number }[]
 }
 
 export interface OrderEvent {
@@ -72,5 +72,6 @@ export const EVENT_LABEL: Record<string, string> = {
   notified: "Aviso al cliente",
   delivered: "Entrega y cobro",
   cancelled: "Cancelada",
+  items: "Cambio de servicios",
   note: "Nota",
 }

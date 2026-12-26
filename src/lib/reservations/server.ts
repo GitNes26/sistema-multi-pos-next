@@ -1,3 +1,4 @@
+import type { SourcePlan } from "@/lib/pos/sale-source-plan";
 import { attachServicePayment } from "@/lib/payments/service-payment-server"
 import type { ServicePaymentEntry } from "@/lib/payments/service-payment"
 import type { $Enums, Prisma } from "@prisma/client";
@@ -444,15 +445,72 @@ export async function createReservation(organizationId: string, input: Reservati
   }
 }
 
-/** Cobra la reservación: venta del período + marca completed + saleId. */
-export async function checkoutReservation(
+/** Cambia los artículos de una renta abierta, revisando disponibilidad del período. */
+export async function changeReservationItems(
   organizationId: string,
   reservationId: string,
-  /** `null` = solo cotizar: devuelve el total sin cobrar. */
-  entries: ServicePaymentEntry[] | null,
-  ctx: { userId: string; employeeId: string | null },
-  tip = 0
+  requested: { variantId: string; quantity: number }[],
+  actor: { userId: string; name: string }
 ) {
+  if (!requested.length) throw new ReservationError("Deja al menos un artículo", 400);
+  if (requested.length > 50) throw new ReservationError("Demasiados artículos", 400);
+  if (new Set(requested.map((i) => i.variantId)).size !== requested.length) throw new ReservationError("Hay artículos repetidos: usa la cantidad", 400);
+  try {
+    await prisma.$transaction(async (tx) => {
+      const reservation = await tx.reservation.findFirst({
+        where: { id: reservationId, organizationId },
+        select: {
+          status: true, saleId: true, startsAt: true, endsAt: true, updatedAt: true, packageDiscount: true, packageNote: true,
+          items: { select: { variantId: true, quantity: true, variant: { select: { product: { select: { name: true } } } } } },
+        },
+      });
+      if (!reservation) throw new ReservationError("Reservación no encontrada", 404);
+      if (reservation.saleId || !["pending", "confirmed"].includes(reservation.status)) throw new ReservationError("La reservación ya está cerrada", 409);
+      const lines = requested.map((i) => ({ variantId: i.variantId, quantity: Math.round(Number(i.quantity)) }));
+      await assertAvailability(organizationId, lines, reservation.startsAt, reservation.endsAt, reservationId, tx);
+      const units = await getRentableUnits(organizationId, tx);
+      const byId = new Map(units.map((u) => [u.variantId, u]));
+
+      // El descuento de paquete solo se conserva si todo lo que lo formaba sigue en la renta.
+      const before = new Map<string, number>();
+      for (const item of reservation.items) before.set(item.variantId, (before.get(item.variantId) ?? 0) + Number(item.quantity));
+      const now = new Map(lines.map((l) => [l.variantId, l.quantity]));
+      const keepsPackage = [...before].every(([variantId, qty]) => (now.get(variantId) ?? 0) >= qty);
+      const lostDiscount = !keepsPackage && Number(reservation.packageDiscount) > 0;
+
+      const locked = await tx.reservation.updateMany({
+        where: { id: reservationId, organizationId, saleId: null, updatedAt: reservation.updatedAt },
+        data: keepsPackage ? { updatedAt: new Date() } : { packageDiscount: 0, packageNote: null },
+      });
+      if (locked.count !== 1) throw new ReservationError("La reservación cambió mientras se actualizaba", 409);
+      await tx.reservationItem.deleteMany({ where: { reservationId } });
+      await tx.reservationItem.createMany({
+        data: lines.map((l) => {
+          const unitPrice = byId.get(l.variantId)!.price;
+          return { reservationId, variantId: l.variantId, quantity: l.quantity, unitPrice, lineTotal: round2(unitPrice * l.quantity) };
+        }),
+      });
+      const was = reservation.items.map((i) => `${i.variant.product.name} ×${Number(i.quantity)}`).join(", ");
+      const is = lines.map((l) => `${byId.get(l.variantId)!.name} ×${l.quantity}`).join(", ");
+      await tx.reservationEvent.create({
+        data: {
+          organizationId,
+          reservationId,
+          type: "items",
+          detail: `Antes: ${was} · Ahora: ${is}${lostDiscount ? " · Se quitó el descuento de paquete" : ""}`,
+          actorUserId: actor.userId,
+          actorName: actor.name,
+        },
+      });
+    }, { isolationLevel: "Serializable" });
+  } catch (err) {
+    if ((err as { code?: string })?.code === "P2034") throw new ReservationError("Las unidades ya no están disponibles para ese período", 409);
+    throw err;
+  }
+}
+
+/** Qué se cobra de una reservación y cómo queda pagada (lo usan rentas y el POS). */
+export async function reservationSalePlan(organizationId: string, reservationId: string): Promise<SourcePlan> {
   const reservation = await prisma.reservation.findFirst({
     where: { id: reservationId, organizationId },
     select: {
@@ -524,51 +582,90 @@ export async function checkoutReservation(
     tax = round2(tax + round2(Math.max(0, line.lineTotal) * line.taxRate));
   }
   const total = round2(subtotal - discount + tax);
-  if (!entries) return { total, customerId: reservation.customerId, locationId: reservation.locationId };
+  const discountLabel = `Paquete: ${reservation.packageNote ?? "renta"}`.slice(0, 190);
+
+  return {
+    label: "Renta",
+    customerId: reservation.customerId,
+    locationId: reservation.locationId,
+    items: saleItems,
+    subtotal,
+    discount,
+    discountLabel,
+    tax,
+    total,
+    notes: reservation.notes ?? undefined,
+    async claim() {
+      const claimed = await prisma.reservation.updateMany({
+        where: { id: reservation.id, organizationId, status: { in: ["pending", "confirmed"] } },
+        data: { status: "completed" },
+      });
+      if (claimed.count !== 1) throw new ReservationError("La reservación ya fue cobrada o cambió de estado", 409);
+    },
+    async release() {
+      await prisma.reservation.updateMany({
+        where: { id: reservation.id, organizationId, status: "completed", saleId: null },
+        data: { status: reservation.status },
+      });
+    },
+    async finish(sale) {
+      await prisma.reservation.updateMany({
+        where: { id: reservation.id, organizationId, status: "completed", saleId: null },
+        data: { status: "completed", saleId: sale.id },
+      });
+    },
+  };
+}
+
+/** Cobra la reservación: venta del período + marca completed + saleId. */
+export async function checkoutReservation(
+  organizationId: string,
+  reservationId: string,
+  /** `null` = solo cotizar: devuelve el total sin cobrar. */
+  entries: ServicePaymentEntry[] | null,
+  ctx: { userId: string; employeeId: string | null },
+  tip = 0
+) {
+  const plan = await reservationSalePlan(organizationId, reservationId);
+  const { total, discount } = plan;
+  if (!entries) return { total, customerId: plan.customerId, locationId: plan.locationId };
 
   // Reclamar el checkout antes de crear la venta para evitar cobros dobles
   // cuando llegan dos solicitudes simultáneas.
-  const claimed = await prisma.reservation.updateMany({
-    where: { id: reservation.id, organizationId, status: { in: ["pending", "confirmed"] } },
-    data: { status: "completed" },
-  });
-  if (claimed.count !== 1) throw new ReservationError("La reservación ya fue cobrada o cambió de estado", 409);
+  await plan.claim(ctx.userId);
 
   const payload: PosSalePayload = {
-    items: saleItems,
-    customerId: reservation.customerId ?? undefined,
-    subtotal,
+    items: plan.items,
+    customerId: plan.customerId ?? undefined,
+    subtotal: plan.subtotal,
     discount,
-    tax,
+    tax: plan.tax,
     total,
     changeGiven: 0,
-    pointsEarned: reservation.customerId ? total : 0,
+    pointsEarned: plan.customerId ? total : 0,
     pointsRedeemed: 0,
     pointsRedeemedValue: 0,
     payments: [],
-    discounts: discount > 0 ? [{ label: `Paquete: ${reservation.packageNote ?? "renta"}`.slice(0, 190), amount: discount }] : [],
-    notes: reservation.notes ?? undefined,
+    discounts: discount > 0 ? [{ label: plan.discountLabel, amount: discount }] : [],
+    notes: plan.notes,
   };
 
-  const locationId = reservation.locationId ?? (await resolveReservationLocation(organizationId));
+  const locationId = plan.locationId ?? (await resolveReservationLocation(organizationId));
   let sale;
   let paid;
   try {
     paid = await attachServicePayment(payload, entries, { organizationId, locationId, userId: ctx.userId }, tip);
     sale = await createSale(organizationId, locationId, payload, ctx);
   } catch (err) {
-    await prisma.reservation.updateMany({
-      where: { id: reservation.id, organizationId, status: "completed", saleId: null },
-      data: { status: reservation.status },
-    });
+    await plan.release();
+    if ((err as { code?: string })?.code === "P2034") {
+      throw new ReservationError("Las unidades ya no están disponibles para ese período", 409);
+    }
     if (err instanceof PosError) throw new ReservationError(err.message, err.status);
     throw err;
   }
 
-  await prisma.reservation.updateMany({
-    where: { id: reservation.id, organizationId, status: "completed", saleId: null },
-    data: { status: "completed", saleId: sale.id },
-  });
+  await plan.finish(sale, ctx.userId);
   return { saleId: sale.id, saleNumber: sale.saleNumber, locationName: sale.locationName, total, ...paid };
 }
 

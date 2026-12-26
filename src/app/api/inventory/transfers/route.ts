@@ -3,6 +3,7 @@ import type { $Enums } from "@prisma/client";
 import { inventoryGuard, inventoryErrorResponse } from "../guard";
 import { transferStock } from "@/lib/inventory/server";
 import { createTransfer, listTransfers, type CreateTransferInput } from "@/lib/inventory/transfers";
+import { stationSign } from "@/lib/station/server";
 
 // Traslados entre sucursales/CEDIS.
 // GET  → lista (filtros: status=active|pending|…, locationId, q).
@@ -28,6 +29,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const guard = await inventoryGuard("transfers.request");
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, "transfers.request");
+  if (signed) return signed;
   const { organizationId, userId } = guard;
 
   try {

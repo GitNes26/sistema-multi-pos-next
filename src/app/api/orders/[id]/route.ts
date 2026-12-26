@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { getOrderDetail, updateOrderStatus } from "@/lib/orders/server";
 import { ordersGuard, ordersErrorResponse } from "../guard";
 import { jsonResponse } from "@/lib/api-helpers";
+import { stationSign } from "@/lib/station/server";
 
 // FASE 12.1/12.2 — Detalle del pedido y cambio de estado (con historial + SSE).
 
@@ -39,6 +40,8 @@ export async function PATCH(
 ) {
   const guard = await ordersGuard("orders.manage");
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, "orders.manage");
+  if (signed) return signed;
   const { id } = await params;
 
   try {

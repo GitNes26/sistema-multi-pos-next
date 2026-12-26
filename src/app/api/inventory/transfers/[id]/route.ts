@@ -9,6 +9,7 @@ import {
   receiveTransfer,
   startPreparing,
 } from "@/lib/inventory/transfers";
+import { stationSign } from "@/lib/station/server";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -31,6 +32,8 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     body.action === "receive" ? "transfers.receive" : body.action === "cancel" ? "transfers.cancel" : "transfers.dispatch";
   const guard = await inventoryGuard(permission);
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, permission);
+  if (signed) return signed;
   const { organizationId, userId } = guard;
   try {
     const { id } = await params;

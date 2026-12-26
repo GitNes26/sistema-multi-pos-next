@@ -151,7 +151,7 @@ export function assertCanReschedule(
 export interface AppointmentEventInput {
   organizationId: string
   appointmentId: string
-  type: "created" | "rescheduled" | "status" | "checked_in" | "auto_no_show" | "override" | "assigned"
+  type: "created" | "rescheduled" | "status" | "checked_in" | "auto_no_show" | "override" | "assigned" | "service"
   fromStartsAt?: Date | null
   toStartsAt?: Date | null
   fromStatus?: string | null

@@ -2,12 +2,15 @@ import { NextResponse } from "next/server";
 import { effectiveOrgId } from "@/lib/auth/org-context";
 import { requirePosSession, resolveLocationId } from "../../../helpers";
 import { cancelPointPayment, createPointPayment, getPaymentConfig, refreshPointPayment } from "@/lib/payments/server";
+import { stationSign } from "@/lib/station/server";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   const guard = await requirePosSession();
   if ("response" in guard) return guard.response;
+  const signed = await stationSign(guard, "pos.use");
+  if (signed) return signed;
   try {
     const body = (await req.json()) as { amount?: number; locationId?: string };
     const organizationId = effectiveOrgId(guard.session)!;
@@ -39,6 +42,8 @@ export async function GET(req: Request) {
 export async function DELETE(req: Request) {
   const guard = await requirePosSession();
   if ("response" in guard) return guard.response;
+  const signed = await stationSign(guard, "pos.use");
+  if (signed) return signed;
   try {
     const orderId = new URL(req.url).searchParams.get("orderId");
     if (!orderId) throw new Error("Falta el identificador del cobro");

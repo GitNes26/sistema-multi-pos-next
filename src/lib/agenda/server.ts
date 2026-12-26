@@ -1,3 +1,4 @@
+import type { SourcePlan } from "@/lib/pos/sale-source-plan";
 import { attachServicePayment } from "@/lib/payments/service-payment-server"
 import type { ServicePaymentEntry } from "@/lib/payments/service-payment"
 import type { $Enums, Prisma } from "@prisma/client";
@@ -497,15 +498,60 @@ export async function updateAppointment(
   }
 }
 
-/** Cobra la cita: crea la venta del servicio y la liga (checkout). */
-export async function checkoutAppointment(
-  organizationId: string,
-  appointmentId: string,
-  /** `null` = solo cotizar: devuelve el total sin cobrar. */
-  entries: ServicePaymentEntry[] | null,
-  ctx: { userId: string; employeeId: string | null },
-  tip = 0
-) {
+/** Cambia el servicio de una cita abierta: recalcula su duración y revisa que siga libre el horario. */
+export async function changeAppointmentService(organizationId: string, appointmentId: string, variantId: string, actor: { userId: string; name: string }) {
+  try {
+    await prisma.$transaction(async (tx) => {
+      const appointment = await tx.appointment.findFirst({
+        where: { id: appointmentId, organizationId },
+        select: { id: true, status: true, saleId: true, variantId: true, employeeId: true, stationId: true, startsAt: true, durationMin: true, updatedAt: true, serviceOrder: { select: { number: true } }, variant: { select: { product: { select: { name: true } } } } },
+      });
+      if (!appointment) throw new AgendaError("Cita no encontrada", 404);
+      if (appointment.saleId || !["pending", "confirmed"].includes(appointment.status)) throw new AgendaError("La cita ya está cerrada", 409);
+      if (appointment.serviceOrder) throw new AgendaError(`Esta cita ya es la orden #${appointment.serviceOrder.number}: cambia los servicios ahí`, 409);
+      if (appointment.variantId === variantId) throw new AgendaError("Elige un servicio distinto", 400);
+      const variant = await tx.productVariant.findFirst({
+        where: { id: variantId, organizationId, isActive: true, product: { isActive: true, trackInventory: false } },
+        select: { product: { select: { name: true } } },
+      });
+      if (!variant) throw new AgendaError("Servicio no encontrado", 404);
+      let durationMin = appointment.durationMin;
+      if (appointment.employeeId) {
+        const assignment = await tx.employeeService.findFirst({ where: { organizationId, employeeId: appointment.employeeId, variantId, isActive: true }, select: { durationMin: true } });
+        if (!assignment) throw new AgendaError("Quien atiende la cita no presta ese servicio: cambia primero el personal", 409);
+        durationMin = assignment.durationMin;
+      } else {
+        const offered = await tx.employeeService.findFirst({ where: { organizationId, variantId, isActive: true, employee: { isActive: true } }, orderBy: { durationMin: "asc" }, select: { durationMin: true } });
+        if (offered) durationMin = offered.durationMin;
+      }
+      const endsAt = new Date(appointment.startsAt.getTime() + durationMin * 60000);
+      if (appointment.employeeId && (await hasTimeConflict(organizationId, appointment.employeeId, appointment.startsAt, endsAt, appointmentId, tx))) {
+        throw new AgendaError("Con ese servicio se encima con otra cita del personal", 409);
+      }
+      if (appointment.stationId && (await hasStationConflict(organizationId, appointment.stationId, appointment.startsAt, endsAt, appointmentId, tx))) {
+        throw new AgendaError("Con ese servicio se encima con otra cita en ese lugar", 409);
+      }
+      const updated = await tx.appointment.updateMany({
+        where: { id: appointmentId, organizationId, saleId: null, updatedAt: appointment.updatedAt },
+        data: { variantId, durationMin, endsAt },
+      });
+      if (updated.count !== 1) throw new AgendaError("La cita cambió mientras se actualizaba", 409);
+      await recordAppointmentEvent(tx, {
+        organizationId,
+        appointmentId,
+        type: "service",
+        actorUserId: actor.userId,
+        reason: `${appointment.variant.product.name} → ${variant.product.name} · Autorizó ${actor.name}`,
+      });
+    }, { isolationLevel: "Serializable" });
+  } catch (err) {
+    if ((err as { code?: string })?.code === "P2034") throw new AgendaError("La cita cambió mientras se actualizaba", 409);
+    throw err;
+  }
+}
+
+/** Qué se cobra de una cita y cómo queda pagada (lo usan la agenda y el POS). */
+export async function appointmentSalePlan(organizationId: string, appointmentId: string): Promise<SourcePlan> {
   const appointment = await prisma.appointment.findFirst({
     where: { id: appointmentId, organizationId },
     select: {
@@ -538,23 +584,11 @@ export async function checkoutAppointment(
   const subtotal = round2(price);
   const tax = round2(subtotal * taxRate);
   const total = round2(subtotal + tax);
-  if (!entries) return { total, customerId: appointment.customerId, locationId: appointment.locationId };
 
-  // Reclamar el cobro antes de crear la venta para que dos solicitudes
-  // concurrentes no generen ventas duplicadas.
-  const claimed = await prisma.appointment.updateMany({
-    where: { id: appointment.id, organizationId, status: { in: ["pending", "confirmed"] } },
-    data: { status: "completed" },
-  });
-  if (claimed.count !== 1) throw new AgendaError("La cita ya fue cobrada o cambió de estado", 409);
-
-  // Cobrar implica que el cliente está presente: si nadie pulsó «Llegó», se registra aquí (dentro de la tolerancia).
-  const arrival = await prisma.appointment.updateMany({ where: { id: appointment.id, organizationId, checkedInAt: null }, data: { checkedInAt: new Date() } });
-  if (arrival.count === 1) {
-    await recordAppointmentEvent(prisma, { organizationId, appointmentId: appointment.id, type: "checked_in", toStatus: "completed", actorUserId: ctx.userId, reason: "Registrada al cobrar" });
-  }
-
-  const payload: PosSalePayload = {
+  return {
+    label: `Cita · ${appointment.variant.product.name}`,
+    customerId: appointment.customerId,
+    locationId: appointment.locationId,
     items: [
       {
         productId: appointment.variant.productId,
@@ -574,48 +608,93 @@ export async function checkoutAppointment(
         extraPrice: 0,
       },
     ],
-    customerId: appointment.customerId ?? undefined,
     subtotal,
     discount: 0,
+    discountLabel: "",
     tax,
     total,
+    async claim(userId) {
+      const claimed = await prisma.appointment.updateMany({
+        where: { id: appointment.id, organizationId, status: { in: ["pending", "confirmed"] } },
+        data: { status: "completed" },
+      });
+      if (claimed.count !== 1) throw new AgendaError("La cita ya fue cobrada o cambió de estado", 409);
+
+      // Cobrar implica que el cliente está presente: si nadie pulsó «Llegó», se registra aquí (dentro de la tolerancia).
+      const arrival = await prisma.appointment.updateMany({ where: { id: appointment.id, organizationId, checkedInAt: null }, data: { checkedInAt: new Date() } });
+      if (arrival.count === 1) {
+        await recordAppointmentEvent(prisma, { organizationId, appointmentId: appointment.id, type: "checked_in", toStatus: "completed", actorUserId: userId, reason: "Registrada al cobrar" });
+      }
+    },
+    async release() {
+      await prisma.appointment.updateMany({
+        where: { id: appointment.id, organizationId, status: "completed", saleId: null },
+        data: { status: appointment.status },
+      });
+    },
+    async finish(sale, userId) {
+      await prisma.appointment.updateMany({
+        where: { id: appointment.id, organizationId, status: "completed", saleId: null },
+        data: { status: "completed", saleId: sale.id },
+      });
+      await recordAppointmentEvent(prisma, {
+        organizationId,
+        appointmentId: appointment.id,
+        type: "status",
+        fromStatus: appointment.status,
+        toStatus: "completed",
+        actorUserId: userId,
+        reason: `Cobrada · venta ${sale.saleNumber}`,
+      });
+    },
+  };
+}
+
+/** Cobra la cita: crea la venta del servicio y la liga (checkout). */
+export async function checkoutAppointment(
+  organizationId: string,
+  appointmentId: string,
+  /** `null` = solo cotizar: devuelve el total sin cobrar. */
+  entries: ServicePaymentEntry[] | null,
+  ctx: { userId: string; employeeId: string | null },
+  tip = 0
+) {
+  const plan = await appointmentSalePlan(organizationId, appointmentId);
+  const { total } = plan;
+  if (!entries) return { total, customerId: plan.customerId, locationId: plan.locationId };
+
+  // Reclamar el cobro antes de crear la venta para que dos solicitudes
+  // concurrentes no generen ventas duplicadas.
+  await plan.claim(ctx.userId);
+
+  const payload: PosSalePayload = {
+    items: plan.items,
+    customerId: plan.customerId ?? undefined,
+    subtotal: plan.subtotal,
+    discount: 0,
+    tax: plan.tax,
+    total,
     changeGiven: 0,
-    pointsEarned: appointment.customerId ? total : 0,
+    pointsEarned: plan.customerId ? total : 0,
     pointsRedeemed: 0,
     pointsRedeemedValue: 0,
     payments: [],
     discounts: [],
   };
 
-  const locationId = appointment.locationId ?? (await resolveAgendaLocation(organizationId));
+  const locationId = plan.locationId ?? (await resolveAgendaLocation(organizationId));
   let sale;
   let paid;
   try {
     paid = await attachServicePayment(payload, entries, { organizationId, locationId, userId: ctx.userId }, tip);
     sale = await createSale(organizationId, locationId, payload, ctx);
   } catch (err) {
-    await prisma.appointment.updateMany({
-      where: { id: appointment.id, organizationId, status: "completed", saleId: null },
-      data: { status: appointment.status },
-    });
+    await plan.release();
     if (err instanceof PosError) throw new AgendaError(err.message, err.status);
     throw err;
   }
 
-  await prisma.appointment.updateMany({
-    where: { id: appointment.id, organizationId, status: "completed", saleId: null },
-    data: { status: "completed", saleId: sale.id },
-  });
-  await recordAppointmentEvent(prisma, {
-    organizationId,
-    appointmentId: appointment.id,
-    type: "status",
-    fromStatus: appointment.status,
-    toStatus: "completed",
-    actorUserId: ctx.userId,
-    reason: `Cobrada · venta ${sale.saleNumber}`,
-  });
-
+  await plan.finish(sale, ctx.userId);
   return { saleId: sale.id, saleNumber: sale.saleNumber, locationName: sale.locationName, total, ...paid };
 }
 

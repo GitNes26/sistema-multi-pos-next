@@ -5,6 +5,7 @@ import { effectiveOrgId } from "@/lib/auth/org-context";
 import { hasPermission } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/db";
 import { broadcastTableUpdate } from "@/lib/tables/live";
+import { stationSign } from "@/lib/station/server";
 
 const DENIED_STATUS = { ok: false, error: "Permiso requerido: pos.use" };
 
@@ -33,6 +34,8 @@ async function requireTablesSession() {
 export async function POST(req: Request) {
   const guard = await requireTablesSession();
   if ("response" in guard) return guard.response;
+  const signed = await stationSign(guard, "pos.use");
+  if (signed) return signed;
   const { organizationId } = guard;
 
   try {
@@ -119,6 +122,8 @@ async function endSessionsForTable(organizationId: string, tableId: string) {
 export async function PUT(req: Request) {
   const guard = await requireTablesSession();
   if ("response" in guard) return guard.response;
+  const signed = await stationSign(guard, "pos.use");
+  if (signed) return signed;
   const { organizationId } = guard;
 
   try {

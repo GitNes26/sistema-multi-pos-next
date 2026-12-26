@@ -1,13 +1,15 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import type { Session } from "next-auth";
+import { getServerSession, type Session } from "next-auth";
 import { prisma } from "@/lib/db";
 import { verifyPassword } from "@/lib/auth/users";
-import { hasPermission } from "@/lib/auth/permissions";
+import { authOptions } from "@/lib/auth/options";
+import { effectiveOrgId } from "@/lib/auth/org-context";
+import { hasPermission, isFullAccessRole } from "@/lib/auth/permissions";
 import { permissionsForRole } from "@/lib/auth/server-permissions";
 import type { PermissionKey } from "@/lib/auth/permission-keys";
-import { employeeCodeCandidates, OPERATOR_TTL_MS, PIN_LOCK_MS, PIN_MAX_ATTEMPTS, PIN_PATTERN } from "./pin";
+import { employeeCodeCandidates, OPERATOR_TTL_MS, PIN_LOCK_MS, PIN_MAX_ATTEMPTS, PIN_PATTERN, narrowAccess } from "./pin";
 
 /**
  * Estación compartida. La sesión del navegador es la de la estación; en los
@@ -91,6 +93,13 @@ export interface StationOperator {
   userId: string;
   employeeId: string | null;
   name: string | null;
+  /** Rol y permisos del empleado (solo en una estación). */
+  access?: Access;
+}
+
+interface Access {
+  role: string;
+  permissions: PermissionKey[];
 }
 
 async function loadEmployee(organizationId: string, employeeId: string) {
@@ -105,16 +114,13 @@ async function loadEmployee(organizationId: string, employeeId: string) {
   });
 }
 
-async function employeeCan(
-  organizationId: string,
-  membership: { role: string; roleId: string | null } | undefined,
-  permission: PermissionKey,
-  planDenied: PermissionKey[]
-): Promise<boolean> {
-  if (!membership) return false;
-  const permissions = await permissionsForRole(membership.role, membership.roleId, organizationId);
-  return hasPermission({ user: { role: membership.role, permissions, planDenied } } as unknown as Session, permission);
+async function employeeAccess(organizationId: string, membership: { role: string; roleId: string | null } | undefined): Promise<Access | null> {
+  if (!membership) return null;
+  return { role: membership.role, permissions: await permissionsForRole(membership.role, membership.roleId, organizationId) };
 }
+
+const can = (access: Access, permission: PermissionKey, planDenied: PermissionKey[]) =>
+  hasPermission({ user: { ...access, planDenied } } as unknown as Session, permission);
 
 /**
  * Compara un intento de PIN contra un bloqueo por intentos. El intento se cuenta
@@ -193,12 +199,43 @@ export async function resolveOperator(
       ),
     };
   }
-  if (!(await employeeCan(organizationId, employee.user?.memberships?.[0], permission, session.user.planDenied ?? []))) {
+  const access = await employeeAccess(organizationId, employee.user?.memberships?.[0]);
+  if (!access || !can(access, permission, session.user.planDenied ?? [])) {
     await clearOperator();
     return { response: NextResponse.json({ ok: false, error: `${employee.fullName} no tiene permiso para esta acción` }, { status: 403 }) };
   }
   await rememberOperator(organizationId, employee.id);
-  return { operator: { userId: employee.userId, employeeId: employee.id, name: employee.fullName } };
+  return { operator: { userId: employee.userId, employeeId: employee.id, name: employee.fullName, access } };
+}
+
+/**
+ * Firma de estación para las rutas que escriben: se llama justo después del guard
+ * del módulo. En una estación, el resto de la ruta queda a nombre del empleado y
+ * limitado a lo que él también puede. Devuelve la respuesta a enviar, o `null`.
+ */
+export async function stationSign(
+  guard: { session: { user: unknown } } | { userId: string; organizationId: string },
+  permission: PermissionKey
+): Promise<NextResponse | null> {
+  // Sin la marca del equipo no se hace nada más: el resto de la operación no cambia.
+  if (!(await cookies()).get(DEVICE_COOKIE)) return null;
+  const session = "session" in guard ? (guard.session as unknown as Session) : await getServerSession(authOptions);
+  const organizationId = "organizationId" in guard ? (guard.organizationId as string) : effectiveOrgId(session);
+  if (!session?.user || !organizationId) return NextResponse.json({ ok: false, error: "No autorizado" }, { status: 401 });
+  try {
+    const result = await resolveOperator(session, organizationId, permission);
+    if ("response" in result) return result.response;
+    const { userId, access } = result.operator;
+    if (!access) return null;
+    if ("userId" in guard) guard.userId = userId;
+    const mine = narrowAccess({ role: session.user.role, permissions: session.user.permissions ?? [] }, access, isFullAccessRole);
+    session.user.id = userId;
+    session.user.role = mine.role as Session["user"]["role"];
+    session.user.permissions = mine.permissions;
+    return null;
+  } catch (err) {
+    return stationErrorResponse(err);
+  }
 }
 
 export function stationErrorResponse(err: unknown): NextResponse {

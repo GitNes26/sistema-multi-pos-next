@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { inventoryGuard, inventoryErrorResponse } from "../../../../guard";
 import { setRevisionItemCount } from "@/lib/inventory/server";
+import { stationSign } from "@/lib/station/server";
 
 // FASE 8.5 — Actualiza el conteo de un ítem (manual o escaneado) en una revisión.
 
 export async function PATCH(req: NextRequest) {
   const guard = await inventoryGuard("inventory.revision");
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, "inventory.revision");
+  if (signed) return signed;
   const { organizationId, userId } = guard;
 
   const parts = req.nextUrl.pathname.split("/").filter(Boolean);

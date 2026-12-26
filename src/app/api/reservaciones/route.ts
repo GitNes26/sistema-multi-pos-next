@@ -6,6 +6,7 @@ import {
   getRentalPackages,
   getReservations,
 } from "@/lib/reservations/server";
+import { stationSign } from "@/lib/station/server";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const guard = await requireReservationsSession("reservations.manage");
   if ("response" in guard) return guard.response;
+  const signed = await stationSign(guard, "reservations.manage");
+  if (signed) return signed;
   const { organizationId } = guard;
 
   try {

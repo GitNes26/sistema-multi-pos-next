@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { $Enums } from "@prisma/client";
 import { inventoryGuard, inventoryErrorResponse } from "../guard";
 import { importInventoryStock } from "@/lib/inventory/server";
+import { stationSign } from "@/lib/station/server";
 
 // FASE 8.6 — Importación masiva de existencias desde Excel (.xlsx).
 // Columnas: SKU | Código de barras | Nombre (granel) | Cantidad.
@@ -11,6 +12,8 @@ const MAX_SIZE = 10 * 1024 * 1024;
 export async function POST(req: NextRequest) {
   const guard = await inventoryGuard("inventory.manage");
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, "inventory.manage");
+  if (signed) return signed;
   const { organizationId, userId } = guard;
 
   try {

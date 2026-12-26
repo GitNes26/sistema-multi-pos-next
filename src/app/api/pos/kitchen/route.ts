@@ -15,6 +15,7 @@ import {
 import type { KitchenLineInput } from "@/lib/pos/kitchen";
 import { requirePosSession, resolveLocationId, getCashierContext } from "../helpers";
 import { resolveLines } from "@/lib/tables/menu";
+import { stationSign } from "@/lib/station/server";
 
 export const dynamic = "force-dynamic";
 
@@ -189,6 +190,8 @@ export async function GET(req: Request) {
 export async function DELETE(req: Request) {
   const guard = await requirePosSession();
   if ("response" in guard) return guard.response;
+  const signed = await stationSign(guard, "orders.manage");
+  if (signed) return signed;
   const { session } = guard;
   const organizationId = effectiveOrgId(session)!;
 
@@ -222,6 +225,8 @@ export async function DELETE(req: Request) {
 export async function POST(req: Request) {
   const guard = await requirePosSession();
   if ("response" in guard) return guard.response;
+  const signed = await stationSign(guard, "orders.manage");
+  if (signed) return signed;
   const { session } = guard;
   const organizationId = effectiveOrgId(session)!;
 

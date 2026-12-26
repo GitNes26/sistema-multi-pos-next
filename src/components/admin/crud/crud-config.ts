@@ -733,10 +733,10 @@ export const CRUD_UI: Record<string, CrudUiConfig> = {
       {
         key: "pin",
         icon: "Key",
-        label: "PIN de estación compartida",
+        label: "PIN de empleado",
         type: "password",
         maxLength: 4,
-        help: "Con su número de nómina y este PIN firma sus acciones en una pantalla compartida (cocina y órdenes de servicio).",
+        help: "Con su número de empleado y este PIN firma sus acciones en un equipo compartido (caja, cocina, servicios, inventario) y, si su rol lo permite, autoriza cambios y cancelaciones.",
         note: "Opcional. 4 números; déjalo vacío para no cambiarlo.",
         yup: { matches: [/^$|^\d{4}$/, "El PIN son 4 números"] },
       },

@@ -18,3 +18,14 @@ export function employeeCodeCandidates(input: string): string[] {
   // Hay códigos EMP-7, EMP-502 o EMP-0007: se prueban los anchos usados.
   return [...new Set([code, `EMP-${code}`, `EMP-${code.padStart(3, "0")}`, `EMP-${code.padStart(4, "0")}`])];
 }
+
+/** Lo que pueden los dos a la vez: la cuenta del equipo compartido y quien firma. */
+export function narrowAccess<P extends string>(
+  station: { role: string; permissions: P[] },
+  operator: { role: string; permissions: P[] },
+  isFull: (role: string) => boolean
+): { role: string; permissions: P[] } {
+  if (isFull(station.role)) return operator;
+  if (isFull(operator.role)) return station;
+  return { role: operator.role, permissions: operator.permissions.filter((p) => station.permissions.includes(p)) };
+}

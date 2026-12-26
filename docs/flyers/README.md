@@ -4,6 +4,8 @@ Fuente editable: los `.html` de esta carpeta (los `.pdf` se generan imprimiendo 
 
 Para mostrarlos en producción se sirven copiados en `public/flyers/` (URL `/flyers`, sin enlaces desde la app y con `X-Robots-Tag: noindex`, ver `next.config.ts`). Al cambiar los flyers, vuelve a copiar los `.html` y `.pdf` a esa carpeta; el `index.html` de allí es el menú con los dos flyers.
 
+Los generales (`multi-pos-flyers*.html`) se editan a mano en las dos carpetas.
+
 ## Flyers por giro
 
 Ferreterías, papelerías, comida rápida, restaurantes, cafeterías y neverías, estéticas y barberías, autolavados, talleres mecánicos, lavanderías, renta de brincolines y mobiliario, y ropa y calzado: un flyer visual y uno detallado por giro (tres hojas: administrativa, operativa y portal), en `public/flyers/giros/` (`/flyers/giros/<giro>-visual.html` y `-detalle.html`, con su PDF).

@@ -2353,6 +2353,7 @@ model Reservation {
   customer     Customer?         @relation(fields: [customerId], references: [id])
   sale         Sale?             @relation(fields: [saleId], references: [id])
   items        ReservationItem[]
+  events       ReservationEvent[]
 
   @@index([organizationId, startsAt])
   @@index([organizationId, status])
@@ -2400,6 +2401,25 @@ model RentalPolicy {
 
 // Artículos rentados en una reservación: variante + unidades + precio de renta
 // (snapshot al momento de reservar) y su línea.
+/// Historial de una reservación: cambio de artículos y cancelación (quién lo autorizó).
+model ReservationEvent {
+  id             String   @id @default(cuid())
+  organizationId String
+  reservationId  String
+  /// items | cancelled
+  type           String
+  detail         String?  @db.Text
+  actorUserId    String?
+  actorName      String?
+  createdAt      DateTime @default(now())
+
+  reservation Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+
+  @@index([reservationId, createdAt])
+  @@index([organizationId])
+  @@map("reservation_events")
+}
+
 model ReservationItem {
   id            String   @id @default(cuid())
   reservationId String

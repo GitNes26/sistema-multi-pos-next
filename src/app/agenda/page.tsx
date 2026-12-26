@@ -11,6 +11,7 @@ import { AGENDA_MODES } from "@/lib/agenda/server";
 import { AppearanceSync } from "@/components/appearance/appearance-sync";
 import { OrganizationContextSync } from "@/components/auth/organization-context-sync";
 import { Splash } from "@/components/appearance/splash";
+import { StationBar } from "@/components/station/station";
 import { AgendaApp } from "@/components/agenda/agenda-app";
 
 export const metadata: Metadata = { title: "Agenda de citas" };
@@ -51,6 +52,7 @@ export default async function AgendaPage() {
         businessMode={org.businessMode}
       />
       <Splash orgName={org.name} />
+      <StationBar className="mx-3 mt-2" />
       <AgendaApp orgName={org.name} orgMode={org.businessMode} canManage={canManage} canManagePolicy={canManagePolicy} canCheckIn={canCheckIn} canOverride={canOverride} canManageAssets={canManageAssets} />
     </>
   );

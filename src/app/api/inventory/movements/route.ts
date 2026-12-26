@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { $Enums } from "@prisma/client";
 import { inventoryGuard, inventoryErrorResponse } from "../guard";
 import { listMovements, registerMovement } from "@/lib/inventory/server";
+import { stationSign } from "@/lib/station/server";
 
 // FASE 8.2 / 8.4 — Movimientos de inventario: historial (GET) y registro (POST).
 
@@ -35,6 +36,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const guard = await inventoryGuard("inventory.manage");
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, "inventory.manage");
+  if (signed) return signed;
   const { organizationId, userId } = guard;
 
   try {

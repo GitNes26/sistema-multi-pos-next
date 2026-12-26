@@ -348,6 +348,7 @@ export function ReservationsApp({ orgName, orgMode, canManage }: ReservationsApp
       <ReservationDetailDialog
         reservation={selected}
         canManage={canManage}
+        units={data?.units ?? []}
         onOpenChange={(o) => !o && setSelected(null)}
         onChanged={() => void reload(monthCursor)}
       />

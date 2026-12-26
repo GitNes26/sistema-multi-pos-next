@@ -5,6 +5,7 @@ import {
   replaceProductRecipe,
   type RecipeInput,
 } from "@/lib/inventory/recipes"
+import { stationSign } from "@/lib/station/server";
 
 export async function GET(req: NextRequest) {
   const guard = await inventoryGuard("inventory.view")
@@ -22,6 +23,8 @@ export async function GET(req: NextRequest) {
 export async function PUT(req: NextRequest) {
   const guard = await inventoryGuard("inventory.manage")
   if (guard instanceof NextResponse) return guard
+  const signed = await stationSign(guard, "inventory.manage");
+  if (signed) return signed;
   try {
     const productId = req.nextUrl.pathname.split("/").filter(Boolean).at(-1)!
     const body = (await req.json()) as { items?: RecipeInput[] }

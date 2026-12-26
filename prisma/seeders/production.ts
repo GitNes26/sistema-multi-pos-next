@@ -938,6 +938,7 @@ export async function seedProduction() {
   const hadToggleServices = !!(await prisma.permission.findUnique({ where: { key: "pos.toggle_services" } }))
   const hadVerticalPermissions = !!(await prisma.permission.findUnique({ where: { key: "assets.view" } }))
   const hadLoyaltyPermissions = !!(await prisma.permission.findUnique({ where: { key: "loyalty.view" } }))
+  const hadServiceAuthPermissions = !!(await prisma.permission.findUnique({ where: { key: "services.cancel" } }))
 
   // Permisos
   for (const p of PERMISSIONS) {
@@ -1057,6 +1058,27 @@ export async function seedProduction() {
   }
   // Respaldo único de fidelidad y garantías: antes colgaban de promociones y de usar el POS. Los roles propios de cada
   // empresa y los planes con lista guardada conservan el mismo acceso que ya tenían.
+  if (!hadServiceAuthPermissions) {
+    // Respaldo único: quien ya aprobaba como supervisor puede autorizar cambios y cancelaciones de servicios, y los
+    // planes con lista guardada incluyen los dos permisos (si no, quedarían negados hasta para el propietario).
+    const NEW_KEYS = ["services.change_items", "services.cancel"]
+    const approvers = await prisma.rolePermission.findMany({
+      where: { permissionKey: "supervisor.approve", allowed: true },
+      select: { organizationId: true, roleId: true },
+    })
+    for (const rp of approvers) {
+      for (const permissionKey of NEW_KEYS) {
+        const dup = await prisma.rolePermission.findFirst({ where: { organizationId: rp.organizationId, roleId: rp.roleId, permissionKey } })
+        if (!dup) await prisma.rolePermission.create({ data: { organizationId: rp.organizationId, roleId: rp.roleId, permissionKey, allowed: true } })
+      }
+    }
+    for (const plan of await prisma.subscriptionPlan.findMany({ select: { id: true, permissions: true } })) {
+      if (!Array.isArray(plan.permissions)) continue
+      const keys = plan.permissions.map(String)
+      const next = [...new Set([...keys, ...NEW_KEYS])]
+      if (next.length !== keys.length) await prisma.subscriptionPlan.update({ where: { id: plan.id }, data: { permissions: next } })
+    }
+  }
   if (!hadLoyaltyPermissions) {
     const MAP: [string, string[]][] = [
       ["promotions.view", ["loyalty.view", "warranties.view"]],

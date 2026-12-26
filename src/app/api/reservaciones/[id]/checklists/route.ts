@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { ChecklistError, latestRuns, listTemplates, saveRun } from "@/lib/checklists/server";
 import { reservationErrorResponse, requireReservationsSession } from "../../helpers";
+import { stationSign } from "@/lib/station/server";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +36,8 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const guard = await requireReservationsSession("reservations.manage");
   if ("response" in guard) return guard.response;
+  const signed = await stationSign(guard, "reservations.manage");
+  if (signed) return signed;
   const { id } = await ctx.params;
   try {
     const r = await ownReservation(guard.organizationId, id);

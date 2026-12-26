@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { confirmDelivery } from "@/lib/orders/server";
 import { ordersGuard, ordersErrorResponse } from "../../guard";
+import { stationSign } from "@/lib/station/server";
 
 export async function POST(
   req: Request,
@@ -9,6 +10,8 @@ export async function POST(
   // Confirmar la entrega (PIN/QR) es tarea del repartidor (delivery.manage).
   const guard = await ordersGuard("delivery.manage");
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, "delivery.manage");
+  if (signed) return signed;
   const { id } = await params;
 
   try {

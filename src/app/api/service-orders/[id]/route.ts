@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { cancelServiceOrder, getServiceOrder, getServiceOrderHistory, updateServiceOrder } from "@/lib/service-orders/server"
 import { ordersErrorResponse, requireOrdersSession } from "../helpers"
 import { resolveOperator } from "@/lib/station/server"
+import { authorizeAction } from "@/lib/station/authorize"
 
 export const dynamic = "force-dynamic"
 
@@ -23,9 +24,20 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   if ("response" in guard) return guard.response
   const { id } = await ctx.params
   try {
+    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>
+    // Cancelar lo autoriza alguien con ese permiso; si firma, no hace falta además el operador de la estación.
+    let authorizedBy: string | null = null
+    if (body.cancel === true) {
+      const auth = await authorizeAction(guard.session, guard.organizationId, "services.cancel", body.authorization)
+      if ("response" in auth) return auth.response
+      authorizedBy = auth.actor?.userId ?? null
+      if (authorizedBy) {
+        await cancelServiceOrder(guard.organizationId, id, { reason: body.reason ? String(body.reason) : null, actorUserId: authorizedBy })
+        return NextResponse.json({ ok: true })
+      }
+    }
     const actor = await resolveOperator(guard.session, guard.organizationId, "service_orders.manage")
     if ("response" in actor) return actor.response
-    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>
     if (body.cancel === true) {
       await cancelServiceOrder(guard.organizationId, id, { reason: body.reason ? String(body.reason) : null, actorUserId: actor.operator.userId })
       return NextResponse.json({ ok: true })

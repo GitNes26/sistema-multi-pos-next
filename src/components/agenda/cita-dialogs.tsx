@@ -1,10 +1,13 @@
 "use client";
 
+import { ChangeServicesDialog } from "@/components/shared/change-services-dialog";
+import { useAuthorization } from "@/components/station/authorization";
 import { Expandable } from "@/components/ui/expandable"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Banknote, CalendarPlus, Check, Car, History, Loader2, LogIn, MapPin, MessageSquareText, Plus, ShieldAlert, UserRound, X, ClipboardList } from "lucide-react";
+import { Banknote, CalendarPlus, Check, Car, History, Loader2, LogIn, MapPin, MessageSquareText, Plus, ShieldAlert, UserRound, X, ClipboardList, ArrowLeftRight } from "lucide-react";
 import { toast } from "sonner";
 import { ServicePaymentDialog } from "@/components/shared/service-payment-dialog";
+import { ChargeInPosButton } from "@/components/shared/charge-in-pos-button";
 import { DialogComponent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -413,6 +416,8 @@ export function CitaDetailDialog({ cita, canManage, canCheckIn = false, canOverr
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [checkingOut, setCheckingOut] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const { authorizedFetch, dialog: authorizationDialog } = useAuthorization();
   const [result, setResult] = useState<{ saleNumber: string; total: number } | null>(null);
   const [time, setTime] = useState("");
   const [date, setDate] = useState("");
@@ -459,11 +464,8 @@ export function CitaDetailDialog({ cita, canManage, canCheckIn = false, canOverr
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/agenda/${cita.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
-      });
+      const res = await authorizedFetch(`/api/agenda/${cita.id}`, "PATCH", { status }, "Cancelar la cita");
+      if (!res) return;
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error ?? "No se pudo actualizar");
       toast.success(
@@ -656,6 +658,33 @@ export function CitaDetailDialog({ cita, canManage, canCheckIn = false, canOverr
         )}
       </div>
 
+      {editable && !cita.serviceOrder && (
+        <Button variant="outline" className="w-full" onClick={() => setChanging(true)} disabled={busy}>
+          <ArrowLeftRight className="size-4" /> Cambiar servicio
+        </Button>
+      )}
+      <ChangeServicesDialog
+        open={changing}
+        onOpenChange={setChanging}
+        type="appointment"
+        id={cita.id}
+        single
+        current={[{ variantId: cita.service.variantId, quantity: 1 }]}
+        options={[
+          ...new Map(
+            staff
+              .filter((person) => !cita.employee || person.id === cita.employee.id)
+              .flatMap((person) => person.services.filter((s) => s.isActive))
+              .map((s) => [s.variantId, { variantId: s.variantId, name: s.name, price: s.price }])
+          ).values(),
+        ]}
+        onSaved={() => {
+          onChanged();
+          onOpenChange(false);
+        }}
+      />
+      {authorizationDialog}
+
       {/* Asignar personal (cita sin preferencia del cliente) */}
       {editable && (
         <FormCombobox
@@ -824,6 +853,7 @@ export function CitaDetailDialog({ cita, canManage, canCheckIn = false, canOverr
           </Button>
         </div>
       )}
+      {canManage && cita.status === "confirmed" && !cita.serviceOrder && <ChargeInPosButton type="appointment" id={cita.id} className="w-full" />}
     </DialogComponent>
   );
 }
@@ -851,6 +881,8 @@ function describeEvent(e: CitaEvent): string {
   switch (e.type) {
     case "created":
       return `Cita agendada para ${when(e.toStartsAt)}`;
+    case "service":
+      return "Cambio de servicio";
     case "rescheduled":
       return `Reagendada de ${when(e.fromStartsAt)} a ${when(e.toStartsAt)}`;
     case "checked_in":

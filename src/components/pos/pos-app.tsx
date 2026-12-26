@@ -14,6 +14,8 @@ import { bulkDisplay } from "@/stores/pos-store";
 import { usePosRefresh } from "@/hooks/use-pos-refresh";
 import { useCatalogLive } from "@/hooks/use-catalog-live";
 import { PosRoleGuide } from "./pos-role-guide";
+import { StationBar } from "@/components/station/station";
+import { parseSaleSourceParam } from "@/lib/pos/sale-source";
 import { SupervisorProvider } from "./supervisor-gate";
 import { PosHeader } from "./pos-header";
 import { CatalogPanel } from "./catalog-panel";
@@ -258,6 +260,29 @@ export function PosApp({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalog]);
 
+  // «Cobrar en POS» desde una orden, cita o renta: /pos?cobrar=tipo:id
+  const ticketSource = usePosStore((s) => s.source);
+  useEffect(() => {
+    const source = parseSaleSourceParam(new URLSearchParams(window.location.search).get("cobrar"));
+    if (!source) return;
+    // Se quita de la dirección para que recargar no vuelva a cargarlo.
+    window.history.replaceState(null, "", "/pos");
+    void (async () => {
+      const data = await fetch(`/api/pos/source?type=${source.type}&id=${encodeURIComponent(source.id)}`, { cache: "no-store" })
+        .then((r) => r.json())
+        .catch(() => null);
+      if (!data?.ok) {
+        swalError("No se pudo cargar el cobro", data?.error ?? "Revisa tu conexión e inténtalo de nuevo.");
+        return;
+      }
+      if (data.locationId && data.locationId !== usePosStore.getState().location.id) {
+        swalError("Es de otra sucursal", "Cóbralo desde su módulo o cambia de sucursal.");
+        return;
+      }
+      usePosStore.getState().loadSource({ ...source, label: data.label, discount: data.discount }, data.lines, data.customer);
+    })();
+  }, []);
+
   useEffect(() => {
     setTicketPaper(window.localStorage.getItem("multipos.ticket-paper") === "58" ? 58 : 80);
   }, []);
@@ -405,6 +430,7 @@ export function PosApp({
     <SupervisorProvider>
       {/* Safe areas: tablet en PWA/standalone con notch e home indicator. */}
       <div className="flex h-dvh flex-col bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-foreground">
+        <StationBar className="mx-3 mt-2" />
         <PosHeader
           canOperateCash={canOperateCash}
           canViewAgenda={canViewAgenda}

@@ -30,6 +30,10 @@ Formato: `MAJOR.MINOR.PATCH.REVISION` (X.X.X.X)
 
 ## Historial
 
+### [0.83.0.0] — 2026-12-26
+- **Tipo:** `feat` (Minor)
+- feat: cobrar servicios y rentas en el POS, cambiar y cancelar con autorizacion por numero y PIN, estacion compartida en POS, pedidos, agenda, rentas e inventario, avisos de confirmacion visibles y flyers, landing y manuales actualizados
+
 ### [0.82.0.0] — 2026-12-25
 - **Tipo:** `feat` (Minor)
 - feat: cobro unico en POS, pedidos y servicios (pagos combinados y divididos), estacion compartida con numero de empleado y PIN, PIN de supervisor validado en servidor y anuncios en turnos

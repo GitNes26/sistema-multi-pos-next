@@ -285,6 +285,8 @@ export interface PosLineItem {
   guestName?: string
   /** Cantidad ya enviada a cocina (mesas · food_service/hybrid). */
   sentQty?: number
+  /** Viene de una orden, cita o renta que se está cobrando: no se quita ni se cambia. */
+  locked?: boolean
 }
 
 export interface PosSalePayload {

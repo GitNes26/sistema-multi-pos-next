@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db"
 import { AppearanceSync } from "@/components/appearance/appearance-sync"
 import { Splash } from "@/components/appearance/splash"
 import { AppShell } from "@/components/layout/app-shell"
+import { StationBar } from "@/components/station/station"
 import { SessionGuard } from "@/components/auth/session-guard"
 import { OrganizationContextSync } from "@/components/auth/organization-context-sync"
 import type { BusinessMode } from "@/lib/auth/options"
@@ -80,6 +81,7 @@ export default async function AdminLayout({
               <span className="min-w-0 flex-1 truncate"><b>{trial.label}.</b> Ver lo que costaría tu plan</span>
             </Link>
           )}
+          <StationBar className="mb-3" />
           {children}
         </AppShell>
       </>

@@ -7,6 +7,7 @@ import {
   requireAgendaSession,
   resolveAgendaEmployeeId,
 } from "../../helpers";
+import { stationSign } from "@/lib/station/server";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,8 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const guard = await requireAgendaSession("appointments.manage");
   if ("response" in guard) return guard.response;
+  const signed = await stationSign(guard, "appointments.manage");
+  if (signed) return signed;
   const { organizationId, session } = guard;
   const { id } = await ctx.params;
 

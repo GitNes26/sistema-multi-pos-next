@@ -1,9 +1,13 @@
 "use client";
 
+import { ChangeServicesDialog } from "@/components/shared/change-services-dialog";
+import { useAuthorization } from "@/components/station/authorization";
+import { mergeByVariant } from "@/lib/pos/sale-source";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Banknote, CalendarRange, Check, Loader2, MessageSquareText, Plus, Trash2, UserRound, X } from "lucide-react";
+import { ArrowLeftRight, Banknote, CalendarRange, Check, Loader2, MessageSquareText, Plus, Trash2, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { ServicePaymentDialog } from "@/components/shared/service-payment-dialog";
+import { ChargeInPosButton } from "@/components/shared/charge-in-pos-button";
 import { DialogComponent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -376,12 +380,26 @@ export function ReservationCreateDialog({ open, onOpenChange, day, units, packag
 interface DetailDialogProps {
   reservation: ReservationView | null;
   canManage: boolean;
+  /** Artículos rentables, para cambiar los de la reservación. */
+  units?: RentUnit[];
   onOpenChange: (open: boolean) => void;
   onChanged: () => void;
 }
 
-export function ReservationDetailDialog({ reservation, canManage, onOpenChange, onChanged }: DetailDialogProps) {
+export function ReservationDetailDialog({ reservation, canManage, units = [], onOpenChange, onChanged }: DetailDialogProps) {
   const [busy, setBusy] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const [events, setEvents] = useState<{ id: string; detail: string | null; actorName: string | null; createdAt: string }[]>([]);
+  const { authorizedFetch, dialog: authorizationDialog } = useAuthorization();
+  const reservationId = reservation?.id;
+  useEffect(() => {
+    setEvents([]);
+    if (!reservationId) return;
+    void fetch(`/api/reservaciones/${reservationId}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => d.ok && setEvents(d.events))
+      .catch(() => undefined);
+  }, [reservationId]);
   const [error, setError] = useState<string | null>(null);
   const [checkingOut, setCheckingOut] = useState(false);
   const [result, setResult] = useState<{ saleNumber: string; total: number } | null>(null);
@@ -408,11 +426,8 @@ export function ReservationDetailDialog({ reservation, canManage, onOpenChange, 
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/reservaciones/${reservation.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
-      });
+      const res = await authorizedFetch(`/api/reservaciones/${reservation.id}`, "PATCH", { status }, "Cancelar la reservación");
+      if (!res) return;
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error ?? "No se pudo actualizar");
       toast.success(status === "confirmed" ? "Reservación confirmada" : "Reservación cancelada");
@@ -503,6 +518,42 @@ export function ReservationDetailDialog({ reservation, canManage, onOpenChange, 
         )}
       </div>
 
+      {editable && (
+        <Button variant="outline" className="w-full" onClick={() => setChanging(true)} disabled={busy}>
+          <ArrowLeftRight className="size-4" /> Cambiar artículos
+        </Button>
+      )}
+      <ChangeServicesDialog
+        open={changing}
+        onOpenChange={setChanging}
+        type="reservation"
+        id={reservation.id}
+        noun="artículo"
+        current={mergeByVariant(reservation.items)}
+        options={units.map((u) => ({ variantId: u.variantId, name: u.name, price: u.price }))}
+        onSaved={() => {
+          onChanged();
+          onOpenChange(false);
+        }}
+      />
+      {authorizationDialog}
+      {events.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-sm font-semibold">Historial</p>
+          <ol className="space-y-2 rounded-xl border bg-muted/30 p-3 text-sm">
+            {events.map((e) => (
+              <li key={e.id}>
+                <p className="font-medium">{e.detail}</p>
+                <p className="text-xs text-muted-foreground">
+                  {new Date(e.createdAt).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                  {e.actorName ? ` · ${e.actorName}` : ""}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
       {/* Reprogramar */}
       {editable && (
         <div className="space-y-2">
@@ -577,6 +628,7 @@ export function ReservationDetailDialog({ reservation, canManage, onOpenChange, 
           </Button>
         </div>
       )}
+      {canManage && reservation.status === "confirmed" && <ChargeInPosButton type="reservation" id={reservation.id} className="w-full" />}
     </DialogComponent>
   );
 }

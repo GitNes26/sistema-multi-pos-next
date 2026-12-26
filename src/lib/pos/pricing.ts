@@ -50,6 +50,7 @@ export interface Totals {
 }
 
 export interface PricingInput {
+  fixedDiscount?: { label: string; amount: number } | null
   lines: PricingLine[]
   promotions: PosPromotion[]
   customer: PosCustomer | null
@@ -234,6 +235,7 @@ export function computeTotals(input: PricingInput): Totals {
     pointsPerCurrency = LOYALTY_EARN_RATE,
     loyaltyRedeems = [],
     warrantyRedeems = [],
+    fixedDiscount = null,
   } = input
 
   const subtotal = round2(
@@ -291,6 +293,9 @@ export function computeTotals(input: PricingInput): Totals {
       amount: couponAmount,
       kind: "coupon",
     })
+
+  // Descuento de paquete de una renta que se está cobrando en este ticket.
+  if (fixedDiscount && fixedDiscount.amount > 0) discounts.push({ label: fixedDiscount.label, amount: fixedDiscount.amount, kind: "manual" })
 
   // Fidelidad: cada crédito cubre un % de la unidad elegible más barata (misma regla que valida el servidor).
   const redeemLines = lines.filter((l) => l.qty >= 1).map((l) => ({ productId: l.productId, unitPrice: l.unitPrice }))

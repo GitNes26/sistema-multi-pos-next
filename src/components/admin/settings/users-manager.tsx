@@ -416,6 +416,11 @@ function RolesTab({ isSuperadmin }: { isSuperadmin: boolean }) {
                         )}
                       </span>
                     </label>
+                    {module === "supervisor" && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Para autorizar cambios o cancelaciones la persona firma con su número de empleado y PIN (se pone en Empleados o en Ajustes → Supervisor). En un equipo compartido, cada quien puede hacer solo lo que permitan su rol y la cuenta del equipo.
+                      </p>
+                    )}
                     <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
                       {modulePerms.map((p) => {
                         const locked = planDenied.has(p.key);

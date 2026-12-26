@@ -5,6 +5,7 @@ import { invalidateOrg } from "@/lib/cache"
 import { broadcastCatalogChange } from "@/lib/catalog/live"
 import { prisma } from "@/lib/db"
 import { requirePosSession } from "../helpers"
+import { stationSign } from "@/lib/station/server";
 
 // Servicios y productos sencillos = productos sin control de inventario (de cualquier tipo). Desde el modal del producto
 // (admin) se pausan y reanudan al instante: el cambio llega a todas las cajas y a la tienda del portal.
@@ -16,6 +17,8 @@ const denied = () => NextResponse.json({ ok: false, error: "Permiso requerido: p
 export async function PATCH(req: Request) {
   const guard = await requirePosSession()
   if ("response" in guard) return guard.response
+  const signed = await stationSign(guard, "pos.use");
+  if (signed) return signed;
   const { session } = guard
   if (!hasPermission(session as never, "pos.toggle_services")) return denied()
   const organizationId = effectiveOrgId(session)!

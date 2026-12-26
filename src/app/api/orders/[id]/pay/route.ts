@@ -4,6 +4,7 @@ import { payOrderInStore } from "@/lib/orders/server";
 import { checkoutContext } from "@/lib/payments/checkout-context";
 import { parseServicePayments, parseTip } from "@/lib/payments/service-payment";
 import { ordersGuard, ordersErrorResponse } from "../../guard";
+import { stationSign } from "@/lib/station/server";
 
 /** Datos para el modal de pago (total, cliente, propinas y transferencia); no cambia nada. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -34,6 +35,8 @@ export async function POST(
 ) {
   const guard = await ordersGuard("orders.manage");
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, "orders.manage");
+  if (signed) return signed;
   const { id } = await params;
 
   try {

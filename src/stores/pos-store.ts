@@ -47,6 +47,13 @@ export interface LoyaltyRedeem {
   percent: number
 }
 
+export interface TicketSource {
+  type: "service_order" | "appointment" | "reservation"
+  id: string
+  label: string
+  discount: { label: string; amount: number } | null
+}
+
 /** Borrador de una cuenta que se dejó en pausa para atender otra (mesa o para llevar). */
 export interface HeldTicket {
   key: string
@@ -98,6 +105,10 @@ interface PosState extends PosCatalog {
   scanRefocus: number
   keyboardOpen: boolean
   items: PosLineItem[]
+  /** Orden, cita o renta que se está cobrando en este ticket. */
+  source: TicketSource | null
+  /** Deja el ticket con lo que se cobra; después se le pueden sumar productos. */
+  loadSource: (source: TicketSource, lines: PosLineItem[], customer: { id: string; fullName: string; points: number } | null) => void
   /** «Pedir para varias personas»: lo que se agrega se asigna a `activeGuest`. */
   guestMode: boolean
   guestNames: string[]
@@ -283,6 +294,7 @@ export const usePosStore = create<PosState>()((set, get) => ({
   scanRefocus: 0,
   keyboardOpen: false,
   items: [],
+  source: null,
   guestMode: false,
   guestNames: [],
   activeGuest: null,
@@ -300,6 +312,8 @@ export const usePosStore = create<PosState>()((set, get) => ({
   setCatalog: (catalog) => {
     set((state) => ({
       ...catalog,
+      // El cliente elegido se conserva aunque el catálogo no lo traiga (hay un tope de clientes).
+      customers: [...catalog.customers, ...state.customers.filter((c) => c.id === state.customerId && !catalog.customers.some((n) => n.id === c.id))],
       registerId: catalog.registers.some((register) => register.id === state.registerId)
         ? state.registerId
         : catalog.registers[0]?.id ?? "",
@@ -307,6 +321,19 @@ export const usePosStore = create<PosState>()((set, get) => ({
   },
 
   setRegister: (registerId) => set({ registerId }),
+  loadSource: (source, lines, customer) => {
+    get().resetWorkingTicket()
+    set((s) => ({
+      source,
+      items: lines,
+      serviceType: "takeaway",
+      customerId: customer?.id ?? null,
+      customers:
+        customer && !s.customers.some((c) => c.id === customer.id)
+          ? [...s.customers, { id: customer.id, fullName: customer.fullName, points: customer.points, phone: null, email: null, customerCode: null, imageUrl: null, address: null }]
+          : s.customers,
+    }))
+  },
   setActiveCategory: (activeCategory) => set({ activeCategory }),
   setSearch: (search) => set({ search }),
   bumpScan: () => set((s) => ({ scanRefocus: s.scanRefocus + 1 })),
@@ -466,14 +493,14 @@ export const usePosStore = create<PosState>()((set, get) => ({
   setQty: (key, qty) => {
     set((s) => ({
       items: s.items.map((i) =>
-        i.key === key ? { ...i, qty: Math.max(1, round3(qty)) } : i
+        i.key === key && !i.locked ? { ...i, qty: Math.max(1, round3(qty)) } : i
       ),
     }))
     playSound("scan")
   },
 
   removeItem: (key) => {
-    set((s) => ({ items: s.items.filter((i) => i.key !== key) }))
+    set((s) => ({ items: s.items.filter((i) => i.key !== key || i.locked) }))
     playSound("scan")
   },
 
@@ -484,6 +511,7 @@ export const usePosStore = create<PosState>()((set, get) => ({
       delete held[ticketContextKey(s)]
       return {
         items: [],
+        source: null,
         guestMode: false,
         guestNames: [],
         activeGuest: null,
@@ -501,7 +529,8 @@ export const usePosStore = create<PosState>()((set, get) => ({
 
   stashTicket: (key, label) =>
     set((s) => {
-      const unsent = s.items.filter((i) => i.qty > (i.sentQty ?? 0)).map((i) => ({ ...i, qty: i.qty - (i.sentQty ?? 0), sentQty: 0 }))
+      // Lo que viene de una orden no se guarda como borrador: se vuelve a cargar desde su módulo.
+      const unsent = s.items.filter((i) => !i.locked && i.qty > (i.sentQty ?? 0)).map((i) => ({ ...i, qty: i.qty - (i.sentQty ?? 0), sentQty: 0 }))
       const hasState = unsent.length > 0 || s.manualDiscount || s.coupon.result || s.pointsRedeemed > 0
       const held = { ...s.held }
       if (!hasState) delete held[key]
@@ -528,6 +557,7 @@ export const usePosStore = create<PosState>()((set, get) => ({
   resetWorkingTicket: () =>
     set({
       items: [],
+      source: null,
       guestMode: false,
       guestNames: [],
       activeGuest: null,

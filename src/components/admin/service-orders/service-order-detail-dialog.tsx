@@ -1,16 +1,21 @@
 "use client";
 
+import { ChangeServicesDialog, type ServiceOption } from "@/components/shared/change-services-dialog";
+import { useAuthorization } from "@/components/station/authorization";
+import { mergeByVariant } from "@/lib/pos/sale-source";
 import { stationFetch } from "@/components/station/station";
 import { Expandable } from "@/components/ui/expandable"
 import { useCallback, useEffect, useState } from "react";
-import { Banknote, Car, Check, ClipboardCheck, History, KeyRound, MapPin, MessageSquareText, UserRound, X } from "lucide-react";
+import { ArrowLeftRight, Banknote, Car, Check, ClipboardCheck, History, KeyRound, MapPin, MessageSquareText, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { ServicePaymentDialog } from "@/components/shared/service-payment-dialog";
+import { ChargeInPosButton } from "@/components/shared/charge-in-pos-button";
 import { DialogComponent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { FormCombobox } from "@/components/base/form-combobox";
 import { InputGroupField } from "@/components/base/input-group-field";
-import { swalConfirm, swalPrompt } from "@/lib/swal";
+import { swalToast } from "@/lib/swal";
+import { TextareaField } from "@/components/base/textarea-field";
 import { cn } from "@/lib/utils";
 import { EVENT_LABEL, elapsed, money, type Flow, type OrderEvent, type ServiceOrder } from "./types";
 import { ChecklistRunDialog, type ChecklistRun, type ChecklistTemplate } from "./checklist-run-dialog";
@@ -33,6 +38,11 @@ export function ServiceOrderDetailDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
+  const [changing, setChanging] = useState(false);
+  /** `null` = no se está cancelando; el texto es el motivo. */
+  const [cancelReason, setCancelReason] = useState<string | null>(null);
+  const [options, setOptions] = useState<ServiceOption[]>([]);
+  const { authorizedFetch, dialog: authorizationDialog } = useAuthorization();
   const [keyTag, setKeyTag] = useState("");
   const [stations, setStations] = useState<{ id: string; name: string }[]>([]);
   const [events, setEvents] = useState<OrderEvent[] | null>(null);
@@ -70,6 +80,7 @@ export function ServiceOrderDetailDialog({
     if (!orderId) return;
     setError(null);
     setReviewPhase(null);
+    setCancelReason(null);
     setTemplates([]);
     setRuns({});
     void loadChecklists(orderId);
@@ -113,12 +124,41 @@ export function ServiceOrderDetailDialog({
     }
   };
 
+  const openChange = async () => {
+    const data = await fetch("/api/service-orders/catalog", { cache: "no-store" })
+      .then((r) => r.json())
+      .catch(() => null);
+    if (!data?.ok) return setError("No se pudo cargar la lista de servicios");
+    const list: ServiceOption[] = (data.services as { variantId: string; name: string; variantName?: string | null; price: number }[]).map((s) => ({
+      variantId: s.variantId,
+      name: s.variantName && s.variantName !== "Default" && !s.name.includes(s.variantName) ? `${s.name} · ${s.variantName}` : s.name,
+      price: s.price,
+    }));
+    // Lo que ya tiene la orden se muestra aunque hoy esté desactivado.
+    for (const item of order.items) if (!list.some((o) => o.variantId === item.variantId)) list.push({ variantId: item.variantId, name: item.productName, price: item.unitPrice });
+    setOptions(list);
+    setChanging(true);
+  };
+
   const cancel = async () => {
-    const reason = await swalPrompt("Cancelar la orden", "Motivo (por ejemplo: el cliente se fue)");
-    if (reason === null) return;
-    if (!(await swalConfirm(`¿Cancelar la orden #${order.number}?`, "Se libera el lugar y queda en el historial.", { danger: true, confirmText: "Cancelar orden", cancelText: "Volver" }))) return;
-    await patch({ cancel: true, reason }, "Orden cancelada");
-    onOpenChange(false);
+    const reason = (cancelReason ?? "").trim();
+    if (!reason) return;
+    setCancelReason(null);
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await authorizedFetch(`/api/service-orders/${order.id}`, "PATCH", { cancel: true, reason }, `Cancelar la orden #${order.number}`);
+      if (!res) return;
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error ?? "No se pudo cancelar");
+      swalToast("Orden cancelada");
+      onChanged();
+      onOpenChange(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo cancelar");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -139,7 +179,7 @@ export function ServiceOrderDetailDialog({
         <>
           {error && <p className="mr-auto text-sm font-medium text-destructive">{error}</p>}
           {editable && (
-            <Button variant="outline" className="text-destructive" onClick={() => void cancel()} disabled={busy}>
+            <Button variant="outline" className="text-destructive" onClick={() => setCancelReason("")} disabled={busy}>
               <X className="size-4" /> Cancelar orden
             </Button>
           )}
@@ -285,11 +325,60 @@ export function ServiceOrderDetailDialog({
         }}
       />
 
+      {editable && (
+        <Button variant="outline" className="w-full" onClick={() => void openChange()} disabled={busy}>
+          <ArrowLeftRight className="size-4" /> Cambiar servicios
+        </Button>
+      )}
+      <ChangeServicesDialog
+        open={changing}
+        onOpenChange={setChanging}
+        type="service_order"
+        id={order.id}
+        current={mergeByVariant(order.items)}
+        options={options}
+        onSaved={() => {
+          onChanged();
+          void loadHistory(order.id);
+        }}
+      />
+      {authorizationDialog}
+      <DialogComponent
+        open={cancelReason !== null}
+        onOpenChange={(open) => !open && setCancelReason(null)}
+        icon={<X className="size-5 text-destructive" />}
+        title={`Cancelar la orden #${order.number}`}
+        description="Se libera el lugar y queda en el historial."
+        className="sm:max-w-sm"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setCancelReason(null)}>
+              Volver
+            </Button>
+            <Button variant="destructive" onClick={() => void cancel()} disabled={busy || !cancelReason?.trim()}>
+              Cancelar orden
+            </Button>
+          </>
+        }
+      >
+        <TextareaField
+          label="Motivo"
+          required
+          autoFocus
+          rows={2}
+          maxLength={180}
+          placeholder="Por ejemplo: el cliente se fue"
+          value={cancelReason ?? ""}
+          onChange={(e) => setCancelReason(e.target.value)}
+        />
+      </DialogComponent>
+
       {canManage && order.status === "ready" && (
         <Button size="lg" className="w-full" onClick={() => setPaying(true)} disabled={busy}>
           <Banknote className="size-4" /> Cobrar y entregar
         </Button>
       )}
+      {canManage && order.status === "ready" && <ChargeInPosButton type="service_order" id={order.id} className="w-full" />}
       <ServicePaymentDialog
         open={paying}
         onOpenChange={setPaying}

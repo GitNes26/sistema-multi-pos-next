@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getPreparation, startPreparation, completePreparation } from "@/lib/orders/server";
 import { ordersGuard, ordersErrorResponse } from "../../guard";
+import { stationSign } from "@/lib/station/server";
 
 // FASE 12.3 — Preparación de pedido: consultar, iniciar (timer + checklist) y completar.
 
@@ -38,6 +39,8 @@ export async function POST(
 ) {
   const guard = await ordersGuard("orders.manage");
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, "orders.manage");
+  if (signed) return signed;
   const { id } = await params;
 
   try {
@@ -59,6 +62,8 @@ export async function PATCH(
 ) {
   const guard = await ordersGuard("orders.manage");
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, "orders.manage");
+  if (signed) return signed;
   const { id } = await params;
 
   try {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { $Enums } from "@prisma/client";
 import { inventoryGuard, inventoryErrorResponse } from "../guard";
 import { listRevisions, createRevision } from "@/lib/inventory/server";
+import { stationSign } from "@/lib/station/server";
 
 // FASE 8.5 — Revisiones físicas de inventario: listado (GET) y creación (POST).
 
@@ -31,6 +32,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const guard = await inventoryGuard("inventory.revision");
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, "inventory.revision");
+  if (signed) return signed;
   const { organizationId, userId } = guard;
 
   try {

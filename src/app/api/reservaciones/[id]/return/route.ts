@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { returnReservation } from "@/lib/reservations/server";
 import { reservationErrorResponse, requireReservationsSession } from "../../helpers";
+import { stationSign } from "@/lib/station/server";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +9,8 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const guard = await requireReservationsSession("reservations.manage");
   if ("response" in guard) return guard.response;
+  const signed = await stationSign(guard, "reservations.manage");
+  if (signed) return signed;
   const { id } = await ctx.params;
   try {
     const body = (await req.json().catch(() => ({}))) as { damageFee?: unknown; penaltyNotes?: unknown };

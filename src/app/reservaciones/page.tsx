@@ -11,6 +11,7 @@ import { RESERVATION_MODES } from "@/lib/reservations/server";
 import { AppearanceSync } from "@/components/appearance/appearance-sync";
 import { OrganizationContextSync } from "@/components/auth/organization-context-sync";
 import { Splash } from "@/components/appearance/splash";
+import { StationBar } from "@/components/station/station";
 import { ReservationsApp } from "@/components/reservations/reservations-app";
 
 export const metadata: Metadata = { title: "Reservaciones" };
@@ -47,6 +48,7 @@ export default async function ReservacionesPage() {
         businessMode={org.businessMode}
       />
       <Splash orgName={org.name} />
+      <StationBar className="mx-3 mt-2" />
       <ReservationsApp orgName={org.name} orgMode={org.businessMode} canManage={canManage} />
     </>
   );

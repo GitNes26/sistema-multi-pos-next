@@ -203,7 +203,7 @@ La política general del crédito se configura en **Ajustes → Crédito** (ver 
   El teléfono es opcional; la herencia del logotipo se explica siempre debajo del campo Imagen.
 - **Cajas:** las cajas registradoras por sucursal. El prefijo se forma y actualiza con el código de sucursal y la abreviación del nombre de caja, por ejemplo `CTR-CP`.
 - **Lealtad:** reglas de puntos.
-- **Supervisor:** PIN de autorización para descuentos grandes y cortes.
+- **Supervisor:** tu PIN de autorización (4 números) y los dos interruptores de **Estación compartida** (ver 2.9.1).
 - **Pagos:** conecta Stripe o MercadoPago para que tus clientes paguen en línea.
 - **Entrega:** costos, horarios y recogida en tienda. La entrega puede cobrar una **tarifa fija** o un precio **por kilómetro**; la pantalla muestra un ejemplo antes de guardar la regla.
 - **Lealtad:** define cuántos puntos gana el cliente por cada peso y cuánto dinero vale cada punto. El ejemplo de $100 permite comprobar la equivalencia antes de guardar.
@@ -214,6 +214,35 @@ La política general del crédito se configura en **Ajustes → Crédito** (ver 
   define qué pueden ver y hacer por módulo.
 - **Menú:** ordena y oculta secciones del panel para tu equipo.
 - **Empresas y roles:** para quienes administran varios negocios.
+
+### 2.9.1 Estación compartida (varias personas, un equipo)
+
+Sirve para la caja, la tableta de cocina, el mostrador o el área de servicio: el equipo se queda con
+una sola sesión y cada acción se firma con **número de empleado y PIN**.
+
+**Cómo se activa**
+
+1. En **Empleados**, ponle a cada persona su **PIN de empleado** (4 números).
+2. En **Ajustes → Supervisor**, activa **Permitir estaciones compartidas** (vale para toda la empresa).
+3. En el equipo que se va a compartir, entra como administrador y activa **Este equipo es una estación
+   compartida** (se guarda solo en ese equipo y navegador; no depende de la sucursal).
+4. Cierra sesión y entra con la cuenta del equipo (conviene un cajero o gerente, no el propietario).
+
+**Cuándo pide PIN:** al cobrar, abrir o cerrar caja y enviar a cocina; al mover pedidos, órdenes de
+servicio, citas y rentas; al mover inventario y al hacer devoluciones. Consultar y armar el ticket no lo
+pide. Se recuerda 30 segundos desde la última acción, y puedes pulsar **Salir** al terminar.
+
+**Permisos:** cada persona solo puede hacer lo que permitan **a la vez** su rol y la cuenta del equipo.
+Tras 5 intentos fallidos el PIN se bloquea 5 minutos.
+
+Quien trabaja en su propio equipo entra con su cuenta, como siempre, sin PIN.
+
+### 2.9.2 Cambiar o cancelar un servicio o una renta
+
+Antes de cobrar puedes usar **Cambiar servicios** (órdenes), **Cambiar servicio** (citas) o **Cambiar
+artículos** (rentas). Cambiar y cancelar son **dos permisos distintos**: firma quien lo tenga, con su
+número de empleado y PIN, y queda en el historial. Mientras nadie con ese permiso tenga PIN, cancelar
+funciona como antes y cambiar solo lo puede hacer una cuenta que tenga el permiso.
 
 ## 2.10 Notificaciones
 

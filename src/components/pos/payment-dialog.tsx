@@ -5,6 +5,7 @@ import { usePosStore } from "@/stores/pos-store"
 import { usePosTotals } from "@/hooks/use-pos-totals"
 import { moneyToPoints } from "@/lib/pos/pricing"
 import { buildSalePayload } from "@/lib/pos/checkout"
+import { stationFetch } from "@/components/station/station"
 
 interface PaymentDialogProps {
   open: boolean
@@ -44,10 +45,11 @@ export function PaymentDialog({ open, onClose, onSuccess, splitParts }: PaymentD
       payload.depositTotal = deposit.collected
       payload.depositPending = deposit.pendingAmount
     }
-    const res = await fetch("/api/pos/sales", {
+    const source = usePosStore.getState().source
+    const res = await stationFetch("/api/pos/sales", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ locationId: usePosStore.getState().location.id, payload }),
+      body: JSON.stringify({ locationId: usePosStore.getState().location.id, payload, source: source ? { type: source.type, id: source.id } : undefined }),
     })
     const data = await res.json()
     if (!data.ok) throw new Error(data.error ?? "No se pudo registrar la venta. Tu ticket sigue aquí.")

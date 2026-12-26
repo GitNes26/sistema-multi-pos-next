@@ -5,6 +5,7 @@ import { authOptions } from "@/lib/auth/options";
 import { hasPermission } from "@/lib/auth/permissions";
 import { inventoryGuard, inventoryErrorResponse } from "../guard";
 import { createReorderOrders, getReorderSuggestions } from "@/lib/inventory/reorder";
+import { stationSign } from "@/lib/station/server";
 
 // GET  ?locationType&locationId → sugerencias de pedido (existencias en mínimo).
 // POST { locationType, locationId, orders[] } → crea las órdenes de compra.
@@ -26,6 +27,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const guard = await inventoryGuard("inventory.view");
   if (guard instanceof NextResponse) return guard;
+  const signed = await stationSign(guard, "inventory.view");
+  if (signed) return signed;
   const session = await getServerSession(authOptions);
   if (!hasPermission(session, "purchasing.manage")) {
     return NextResponse.json({ ok: false, error: "Necesitas permiso de compras para crear órdenes" }, { status: 403 });

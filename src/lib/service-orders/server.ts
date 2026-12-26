@@ -1,3 +1,4 @@
+import type { SourcePlan } from "@/lib/pos/sale-source-plan"
 import { attachServicePayment } from "@/lib/payments/service-payment-server"
 import type { ServicePaymentEntry } from "@/lib/payments/service-payment"
 import type { $Enums, Prisma } from "@prisma/client"
@@ -191,7 +192,7 @@ const orderInclude = {
   employee: { select: { id: true, fullName: true } },
   flow: { select: { id: true, name: true } },
   stage: { select: { id: true, label: true, isReady: true } },
-  items: { select: { id: true, productName: true, variantName: true, quantity: true, unitPrice: true, lineTotal: true } },
+  items: { select: { id: true, variantId: true, productName: true, variantName: true, quantity: true, unitPrice: true, lineTotal: true } },
 } satisfies Prisma.ServiceOrderInclude
 
 type OrderRow = Prisma.ServiceOrderGetPayload<{ include: typeof orderInclude }>
@@ -214,7 +215,7 @@ export interface ServiceOrderDto {
   employee: { id: string; fullName: string } | null
   flow: { id: string; name: string }
   stage: { id: string; label: string; isReady: boolean }
-  items: { id: string; productName: string; variantName: string | null; quantity: number; unitPrice: number; lineTotal: number }[]
+  items: { id: string; variantId: string; productName: string; variantName: string | null; quantity: number; unitPrice: number; lineTotal: number }[]
 }
 
 const orderDto = (o: OrderRow): ServiceOrderDto => ({
@@ -235,7 +236,7 @@ const orderDto = (o: OrderRow): ServiceOrderDto => ({
   employee: o.employee,
   flow: o.flow,
   stage: o.stage,
-  items: o.items.map((i) => ({ id: i.id, productName: i.productName, variantName: i.variantName, quantity: i.quantity, unitPrice: Number(i.unitPrice), lineTotal: Number(i.lineTotal) })),
+  items: o.items.map((i) => ({ id: i.id, variantId: i.variantId, productName: i.productName, variantName: i.variantName, quantity: i.quantity, unitPrice: Number(i.unitPrice), lineTotal: Number(i.lineTotal) })),
 })
 
 type Db = Prisma.TransactionClient | typeof prisma
@@ -495,6 +496,53 @@ export async function updateServiceOrder(organizationId: string, id: string, inp
   return result
 }
 
+/** Cambia los servicios de una orden sin cobrar; precios de la base de datos y queda en el historial. */
+export async function changeServiceOrderItems(
+  organizationId: string,
+  id: string,
+  requested: { variantId: string; quantity: number }[],
+  actor: { userId: string; name: string }
+) {
+  if (!requested.length) throw new ServiceOrderError("Deja al menos un servicio")
+  if (requested.length > 20) throw new ServiceOrderError("Demasiados servicios en una orden")
+  const order = await prisma.serviceOrder.findFirst({
+    where: { id, organizationId },
+    select: { status: true, saleId: true, customerId: true, items: { select: { variantId: true, quantity: true, productName: true } } },
+  })
+  if (!order) throw new ServiceOrderError("Orden no encontrada", 404)
+  if (order.saleId || !["open", "ready"].includes(order.status)) throw new ServiceOrderError("La orden ya está cerrada", 409)
+
+  const variantIds = [...new Set(requested.map((i) => i.variantId))]
+  if (variantIds.length !== requested.length) throw new ServiceOrderError("Hay servicios repetidos: usa la cantidad")
+  // Lo que ya estaba en la orden se puede conservar aunque se haya desactivado después.
+  const kept = new Set(order.items.map((i) => i.variantId))
+  const variants = await prisma.productVariant.findMany({
+    where: { id: { in: variantIds }, organizationId, product: { trackInventory: false } },
+    select: { id: true, name: true, price: true, isActive: true, product: { select: { name: true, isActive: true } } },
+  })
+  const byId = new Map(variants.filter((v) => kept.has(v.id) || (v.isActive && v.product.isActive)).map((v) => [v.id, v]))
+  if (byId.size !== variantIds.length) throw new ServiceOrderError("Algún servicio ya no está disponible", 409)
+  const lines = requested.map((i) => {
+    const v = byId.get(i.variantId)!
+    const quantity = Math.min(99, Math.max(1, Math.floor(Number(i.quantity) || 1)))
+    const unitPrice = round2(Number(v.price))
+    return { variantId: v.id, productName: v.product.name, variantName: v.name && v.name !== "Default" ? v.name : null, quantity, unitPrice, lineTotal: round2(unitPrice * quantity) }
+  })
+  const total = round2(lines.reduce((sum, l) => sum + l.lineTotal, 0))
+  const describe = (items: { productName: string; quantity: number }[]) => items.map((i) => `${i.productName} ×${i.quantity}`).join(", ")
+
+  await prisma.$transaction(async (tx) => {
+    // El candado evita cambiar una orden que se está cobrando en otra pantalla.
+    const locked = await tx.serviceOrder.updateMany({ where: { id, organizationId, saleId: null, status: { in: ["open", "ready"] } }, data: { total } })
+    if (locked.count !== 1) throw new ServiceOrderError("La orden cambió mientras se actualizaba", 409)
+    await tx.serviceOrderItem.deleteMany({ where: { orderId: id } })
+    await tx.serviceOrderItem.createMany({ data: lines.map((l) => ({ orderId: id, ...l })) })
+    await addEvent(tx, organizationId, id, "items", `Antes: ${describe(order.items)} · Ahora: ${describe(lines)} · Autorizó ${actor.name}`.slice(0, 190), actor.userId)
+  })
+  broadcastServiceOrderChange(organizationId, id, "items", order.customerId)
+  return getServiceOrder(organizationId, id)
+}
+
 export async function cancelServiceOrder(organizationId: string, id: string, opts: { reason?: string | null; actorUserId?: string | null }) {
   const before = await prisma.serviceOrder.findFirst({ where: { id, organizationId }, select: { customerId: true } })
   const claimed = await prisma.serviceOrder.updateMany({ where: { id, organizationId, status: { in: ["open", "ready"] } }, data: { status: "cancelled", stationId: null } })
@@ -503,15 +551,8 @@ export async function cancelServiceOrder(organizationId: string, id: string, opt
   broadcastServiceOrderChange(organizationId, id, "cancelled", before?.customerId)
 }
 
-/** Cobra la orden: crea UNA venta con todos sus servicios y la liga (ticket, caja y reportes). */
-export async function checkoutServiceOrder(
-  organizationId: string,
-  id: string,
-  /** `null` = solo cotizar: devuelve el total sin cobrar. */
-  entries: ServicePaymentEntry[] | null,
-  ctx: { userId: string; employeeId: string | null },
-  tip = 0
-) {
+/** Qué se cobra de una orden lista y cómo queda pagada (lo usan su módulo y el POS). */
+export async function serviceOrderSalePlan(organizationId: string, id: string): Promise<SourcePlan> {
   const order = await prisma.serviceOrder.findFirst({
     where: { id, organizationId },
     select: {
@@ -534,24 +575,11 @@ export async function checkoutServiceOrder(
   // Se recalcula con los precios VIGENTES de la base de datos al momento de cobrar.
   const items = order.items.map((i) => {
     const price = round2(Number(i.variant.price))
-    const taxRate = Number(i.variant.product.taxRate)
     const lineTotal = round2(price * i.quantity)
-    return { i, price, taxRate, lineTotal, tax: round2(lineTotal * taxRate) }
-  })
-  const subtotal = round2(items.reduce((s, l) => s + l.lineTotal, 0))
-  const tax = round2(items.reduce((s, l) => s + l.tax, 0))
-  const total = round2(subtotal + tax)
-  if (!entries) return { total, customerId: order.customerId, locationId: order.locationId };
-
-  // Reclamar el cobro antes de crear la venta para que dos solicitudes no generen ventas duplicadas.
-  const claimed = await prisma.serviceOrder.updateMany({ where: { id, organizationId, status: "ready" }, data: { status: "delivered", deliveredAt: new Date(), stationId: null } })
-  if (claimed.count !== 1) throw new ServiceOrderError("La orden ya fue cobrada o cambió de estado", 409)
-
-  const payload: PosSalePayload = {
-    items: items.map(({ i, price, taxRate, lineTotal }) => ({
+    return {
       productId: i.variant.productId,
       variantId: i.variant.id,
-      productType: "standard",
+      productType: "standard" as const,
       productName: i.variant.product.name,
       variantName: null,
       quantity: i.quantity,
@@ -559,19 +587,71 @@ export async function checkoutServiceOrder(
       unitPrice: price,
       totalPrice: lineTotal,
       discount: 0,
-      taxRate,
+      taxRate: Number(i.variant.product.taxRate),
       lineTotal,
       trackInventory: false,
       notes: `Orden de servicio #${order.number}`,
       extraPrice: 0,
-    })),
-    customerId: order.customerId ?? undefined,
+    }
+  })
+  const subtotal = round2(items.reduce((s, l) => s + l.lineTotal, 0))
+  const tax = round2(items.reduce((s, l) => s + round2(l.lineTotal * l.taxRate), 0))
+  const total = round2(subtotal + tax)
+
+  return {
+    label: `Orden de servicio #${order.number}`,
+    customerId: order.customerId,
+    locationId: order.locationId,
+    items,
     subtotal,
     discount: 0,
+    discountLabel: "",
     tax,
     total,
+    async claim() {
+      const claimed = await prisma.serviceOrder.updateMany({ where: { id, organizationId, status: "ready" }, data: { status: "delivered", deliveredAt: new Date(), stationId: null } })
+      if (claimed.count !== 1) throw new ServiceOrderError("La orden ya fue cobrada o cambió de estado", 409)
+    },
+    async release() {
+      await prisma.serviceOrder.updateMany({ where: { id, organizationId, status: "delivered", saleId: null }, data: { status: "ready", deliveredAt: null } })
+    },
+    async finish(sale, userId) {
+      await prisma.serviceOrder.updateMany({ where: { id, organizationId, status: "delivered", saleId: null }, data: { saleId: sale.id, total } })
+      // La cita de origen queda cobrada con esta misma venta (sin duplicar ticket ni caja).
+      if (order.appointmentId) {
+        await prisma.appointment.updateMany({ where: { id: order.appointmentId, organizationId, saleId: null }, data: { status: "completed", saleId: sale.id } })
+      }
+      await addEvent(prisma, organizationId, id, "delivered", `Cobrada y entregada · venta ${sale.saleNumber}`, userId)
+      broadcastServiceOrderChange(organizationId, id, "delivered", order.customerId)
+    },
+  }
+}
+
+/** Cobra la orden: crea UNA venta con todos sus servicios y la liga (ticket, caja y reportes). */
+export async function checkoutServiceOrder(
+  organizationId: string,
+  id: string,
+  /** `null` = solo cotizar: devuelve el total sin cobrar. */
+  entries: ServicePaymentEntry[] | null,
+  ctx: { userId: string; employeeId: string | null },
+  tip = 0
+) {
+  const plan = await serviceOrderSalePlan(organizationId, id)
+  const { total } = plan
+  if (!entries) return { total, customerId: plan.customerId, locationId: plan.locationId }
+
+  // Reclamar el cobro antes de crear la venta para que dos solicitudes no generen ventas duplicadas.
+  await plan.claim(ctx.userId)
+
+  const payload: PosSalePayload = {
+    items: plan.items,
+    customerId: plan.customerId ?? undefined,
+    subtotal: plan.subtotal,
+    discount: 0,
+    tax: plan.tax,
+    total,
     changeGiven: 0,
-    pointsEarned: order.customerId ? total : 0,
+    pointsEarned: plan.customerId ? total : 0,
     pointsRedeemed: 0,
     pointsRedeemedValue: 0,
     payments: [],
@@ -579,9 +659,9 @@ export async function checkoutServiceOrder(
   }
 
   const locationId =
-    order.locationId ?? (await prisma.location.findFirst({ where: { organizationId }, orderBy: { createdAt: "asc" }, select: { id: true } }))?.id
+    plan.locationId ?? (await prisma.location.findFirst({ where: { organizationId }, orderBy: { createdAt: "asc" }, select: { id: true } }))?.id
   if (!locationId) {
-    await prisma.serviceOrder.updateMany({ where: { id, status: "delivered", saleId: null }, data: { status: "ready", deliveredAt: null } })
+    await plan.release()
     throw new ServiceOrderError("Sin sucursal configurada", 400)
   }
 
@@ -591,18 +671,12 @@ export async function checkoutServiceOrder(
     paid = await attachServicePayment(payload, entries, { organizationId, locationId, userId: ctx.userId }, tip)
     sale = await createSale(organizationId, locationId, payload, ctx)
   } catch (err) {
-    await prisma.serviceOrder.updateMany({ where: { id, status: "delivered", saleId: null }, data: { status: "ready", deliveredAt: null } })
+    await plan.release()
     if (err instanceof PosError) throw new ServiceOrderError(err.message, err.status)
     throw err
   }
 
-  await prisma.serviceOrder.updateMany({ where: { id, status: "delivered", saleId: null }, data: { saleId: sale.id, total } })
-  // La cita de origen queda cobrada con esta misma venta (sin duplicar ticket ni caja).
-  if (order.appointmentId) {
-    await prisma.appointment.updateMany({ where: { id: order.appointmentId, organizationId, saleId: null }, data: { status: "completed", saleId: sale.id } })
-  }
-  await addEvent(prisma, organizationId, id, "delivered", `Cobrada y entregada · venta ${sale.saleNumber}`, ctx.userId)
-  broadcastServiceOrderChange(organizationId, id, "delivered", order.customerId)
+  await plan.finish(sale, ctx.userId)
   return { saleId: sale.id, saleNumber: sale.saleNumber, locationName: sale.locationName, total, ...paid }
 }
 

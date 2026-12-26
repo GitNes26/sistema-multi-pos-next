@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { MonitorSmartphone, UsersRound } from "lucide-react";
 import { SwitchField } from "@/components/base/switch-field";
 import { swalToast } from "@/lib/swal";
-import { StationBar, stationFetch } from "./station";
+import { stationFetch } from "./station";
 
 /** Ajuste de la estación compartida: la función (empresa) y este equipo. */
 export function StationSettings() {
@@ -40,13 +40,39 @@ export function StationSettings() {
         <div>
           <h2 className="font-semibold">Estación compartida</h2>
           <p className="text-sm text-muted-foreground">
-            Para una pantalla que usan varias personas (cocina, tablero de servicios). El equipo se queda con una sola
-            sesión y cada acción pide <strong>número de empleado y PIN</strong>, así queda registrado quién la hizo.
-            Quien trabaja en su propio equipo sigue entrando con su cuenta, sin PIN.
+            Para un equipo que usan varias personas (caja, cocina, mostrador o área de servicio). Se queda con una sola
+            sesión y, al guardar algo, pide <strong>número de empleado y PIN</strong>: así queda registrado quién lo hizo.
           </p>
         </div>
       </div>
-      {state && <StationBar />}
+      <dl className="space-y-2 rounded-xl border bg-muted/30 p-3 text-sm">
+        <div>
+          <dt className="font-semibold">¿Cómo se activa?</dt>
+          <dd className="text-muted-foreground">
+            Son dos interruptores: el primero vale para <strong>toda la empresa</strong> y el segundo solo para
+            <strong> este equipo y navegador</strong>. No es por sucursal: marca cada equipo compartido, esté donde esté.
+          </dd>
+        </div>
+        <div>
+          <dt className="font-semibold">¿Cuándo pide PIN?</dt>
+          <dd className="text-muted-foreground">
+            En un equipo marcado: al cobrar, abrir o cerrar caja y enviar a cocina; al mover pedidos, órdenes, citas y
+            rentas; al mover inventario y al hacer devoluciones. Consultar y armar el ticket no lo pide, y se recuerda
+            30 segundos.
+          </dd>
+        </div>
+        <div>
+          <dt className="font-semibold">¿Qué puede hacer cada quien?</dt>
+          <dd className="text-muted-foreground">
+            Solo lo que permitan <strong>a la vez</strong> su rol y la cuenta abierta en el equipo. Las autorizaciones de
+            supervisor se siguen pidiendo aparte.
+          </dd>
+        </div>
+        <div>
+          <dt className="font-semibold">¿Y quien tiene su propio equipo?</dt>
+          <dd className="text-muted-foreground">Entra con su cuenta, como siempre, sin PIN.</dd>
+        </div>
+      </dl>
       <SwitchField
         label="Permitir estaciones compartidas"
         description="Actívalo para la empresa. Por sí solo no cambia nada: falta marcar cada equipo."
@@ -63,8 +89,9 @@ export function StationSettings() {
       />
       <p className="flex items-start gap-2 text-xs text-muted-foreground">
         <MonitorSmartphone className="mt-0.5 size-4 shrink-0" />
-        Antes, ponle PIN a cada empleado en Empleados. La cuenta del equipo debe tener permiso de cocina u órdenes de
-        servicio (conviene una de cajero, no la del propietario); cada empleado solo puede hacer lo que permita su rol.
+        Pasos: 1) ponle PIN a cada persona en Empleados; 2) activa la función; 3) en el equipo compartido, entra como
+        administrador y márcalo; 4) cierra sesión y entra con la cuenta del equipo (conviene un cajero o gerente, no el
+        propietario).
       </p>
     </section>
   );
